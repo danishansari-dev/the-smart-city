@@ -46,7 +46,7 @@ def collect_uploads(tiles_dir: Path) -> list[dict]:
             "bytes": p.stat().st_size,
             "sha256": sha256_file(p),
         })
-    for mname in ("tileset.json", "manifest.json", "env_scatter.json", "traffic_paths.json"):
+    for mname in ("tileset.json", "manifest.json", "env_scatter.json", "traffic_paths.json", "road_details.json"):
         p = tiles_dir / mname
         if p.exists():
             items.append({
