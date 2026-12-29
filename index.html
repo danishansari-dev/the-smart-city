@@ -1260,7 +1260,8 @@
       camDist: 5.6,
       firstPerson: false,
       planeMode: false,
-      planeSpeed: 22.0,
+      planeSpeed: 0.0,
+      planeThrottle: 0.0,
       planeBank: 0.0,
       planePitch: 0.0,
       onGround: true,
@@ -1299,7 +1300,8 @@
         state.yaw = 0.08;
         state.charYaw = 0.08;
         state.pitch = -0.22;
-        state.planeSpeed = 24;
+        state.planeSpeed = 0;
+        state.planeThrottle = 0;
         state.camDist = 11.5;
         btnPlane.textContent = '🚶 Walk Mode';
         btnPlane.classList.add('primary');
@@ -1594,7 +1596,14 @@
       }
     });
     renderer.domElement.addEventListener('wheel', (e) => {
-      state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.008, 2.2, 22.0);
+      if (state.planeMode) {
+        // Git City-style scroll throttle: scroll up speeds up, scroll down slows to 0 hover!
+        state.planeThrottle = THREE.MathUtils.clamp((state.planeThrottle || 0) * Math.exp(-e.deltaY * 0.0025), 0, 52);
+        if (state.planeThrottle < 3 && e.deltaY > 0) state.planeThrottle = 0;
+        if (state.planeThrottle === 0 && e.deltaY < 0) state.planeThrottle = 10;
+      } else {
+        state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.008, 2.2, 22.0);
+      }
     }, { passive: true });
 
     const btnTime = document.getElementById('btn-time');
@@ -1684,9 +1693,13 @@
           const yawDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
           state.yaw += yawDiff * (1 - Math.exp(-6.5 * dt));
         }
-        const targetSpeed = thrustInput > 0 ? 46 * turbo : (thrustInput < 0 ? 6 : 20);
-        const speedEase = targetSpeed > state.planeSpeed ? 2.4 : 3.8; // snappier brake/release feel!
+        // Release W/S -> gracefully decelerates to 0 (hover!) to inspect/click buildings easily!
+        // Hold W to fly forward, S to brake/reverse gently, or scroll wheel for persistent cruise throttle.
+        const targetSpeed = thrustInput > 0 ? 46 * turbo : (thrustInput < 0 ? -12 : (state.planeThrottle || 0));
+        if (thrustInput < 0) state.planeThrottle = 0;
+        const speedEase = Math.abs(targetSpeed) > Math.abs(state.planeSpeed) ? 2.8 : 4.2;
         state.planeSpeed += (targetSpeed - state.planeSpeed) * (1 - Math.exp(-speedEase * dt));
+        if (thrustInput === 0 && state.planeThrottle === 0 && Math.abs(state.planeSpeed) < 0.25) state.planeSpeed = 0;
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
