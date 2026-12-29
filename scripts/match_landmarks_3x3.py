@@ -506,6 +506,12 @@ def main() -> None:
                 rec["height_m"] = round(chosen["height_m"], 1)
                 rec["height_source"] = chosen["height_source"]
                 rec["area_m2"] = round(chosen["area_m2"], 1)
+                # Mirror build_tile_glb.py stepped crown (+3.2m) & penthouse (+2.8m) heights so rooftop signs clear both!
+                mcls = chosen.get("material_class", "concrete_commercial")
+                crown_h = 3.2 if (mcls == "glass_office" and chosen["height_m"] >= 36.0 and chosen["area_m2"] >= 500.0) else 0.0
+                ph_h = 2.8 if (mcls == "glass_office" or (chosen["height_m"] >= 24.0 and chosen["area_m2"] >= 400.0)) else 0.0
+                rec["sign_base_y"] = round(chosen["height_m"] + crown_h + ph_h + 0.4, 1)
+                rec["strut_base_y"] = round(chosen["height_m"] + crown_h, 1)
                 rec["sign_yaw_deg"] = road_facing_yaw_deg(chosen["cx"], chosen["cy"])
                 rec["show_sign"] = bool(c["show_sign"]) and not bool(c["hero_echo"])
                 h_fly = max(55.0, chosen["height_m"] + 42.0)
@@ -534,6 +540,8 @@ def main() -> None:
                 rec["footprint_size_xz"] = [28.0, 14.0]
                 rec["height_m"] = 10.6
                 rec["height_source"] = "viaduct:matched"
+                rec["sign_base_y"] = 10.6
+                rec["strut_base_y"] = 9.75
                 rec["area_m2"] = 392.0
                 rec["sign_yaw_deg"] = road_facing_yaw_deg(best_p.x, best_p.y)
                 rec["show_sign"] = bool(c["show_sign"])

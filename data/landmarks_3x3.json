@@ -38,7 +38,9 @@
         112.4,
         123.5
       ],
-      "match_note": "exact_osm_name='DLF Epitome'"
+      "match_note": "exact_osm_name='DLF Epitome'",
+      "sign_base_y": 76.8,
+      "strut_base_y": 73.6
     },
     {
       "id": "building_14",
@@ -72,7 +74,9 @@
         96.4,
         89.9
       ],
-      "match_note": "exact_osm_name='Building 14'"
+      "match_note": "exact_osm_name='Building 14'",
+      "sign_base_y": 60.8,
+      "strut_base_y": 57.6
     },
     {
       "id": "building_7a",
@@ -106,7 +110,9 @@
         64.4,
         -60.4
       ],
-      "match_note": "exact_osm_name='Building 7A'"
+      "match_note": "exact_osm_name='Building 7A'",
+      "sign_base_y": 25.6,
+      "strut_base_y": 22.4
     },
     {
       "id": "enkay_center",
@@ -140,7 +146,9 @@
         61.2,
         91.6
       ],
-      "match_note": "exact_osm_name='Enkay Center'"
+      "match_note": "exact_osm_name='Enkay Center'",
+      "sign_base_y": 22.4,
+      "strut_base_y": 19.2
     },
     {
       "id": "hsiidc_office",
@@ -174,7 +182,9 @@
         99.6,
         93.8
       ],
-      "match_note": "exact_osm_name='HSIIDC Office Gurgaon'"
+      "match_note": "exact_osm_name='HSIIDC Office Gurgaon'",
+      "sign_base_y": 64.0,
+      "strut_base_y": 60.8
     },
     {
       "id": "ambience_mall",
@@ -208,7 +218,9 @@
         82.5,
         -62.9
       ],
-      "match_note": "exact_osm_name='Ambience Mall'"
+      "match_note": "exact_osm_name='Ambience Mall'",
+      "sign_base_y": 46.9,
+      "strut_base_y": 43.7
     },
     {
       "id": "the_leela_ambience",
@@ -276,7 +288,9 @@
         77.2,
         -75.5
       ],
-      "match_note": "exact_osm_name='Block 2 DLF Downtwon'"
+      "match_note": "exact_osm_name='Block 2 DLF Downtwon'",
+      "sign_base_y": 38.4,
+      "strut_base_y": 35.2
     },
     {
       "id": "the_oberoi_gurgaon",
@@ -310,7 +324,9 @@
         64.0,
         -112.7
       ],
-      "match_note": "seed_proximity=72.5m (unnamed=yes)"
+      "match_note": "seed_proximity=72.5m (unnamed=yes)",
+      "sign_base_y": 25.2,
+      "strut_base_y": 22.0
     },
     {
       "id": "dlf_cyber_park",
@@ -344,7 +360,9 @@
         83.6,
         112.8
       ],
-      "match_note": "exact_osm_name='DLF Cyber Park'"
+      "match_note": "exact_osm_name='DLF Cyber Park'",
+      "sign_base_y": 48.0,
+      "strut_base_y": 44.8
     },
     {
       "id": "metro_moulsari_avenue",
@@ -378,6 +396,8 @@
         48.0,
         95.0
       ],
+      "sign_base_y": 10.6,
+      "strut_base_y": 9.75,
       "match_note": "metro_viaduct_snap=9.0m"
     },
     {
@@ -412,6 +432,8 @@
         48.0,
         95.0
       ],
+      "sign_base_y": 10.6,
+      "strut_base_y": 9.75,
       "match_note": "metro_viaduct_snap=0.2m"
     },
     {
@@ -446,6 +468,8 @@
         48.0,
         95.0
       ],
+      "sign_base_y": 10.6,
+      "strut_base_y": 9.75,
       "match_note": "metro_viaduct_snap=4.2m"
     },
     {
@@ -548,7 +572,9 @@
         102.0,
         -88.5
       ],
-      "match_note": "exact_osm_name='DLF Gateway Tower'"
+      "match_note": "exact_osm_name='DLF Gateway Tower'",
+      "sign_base_y": 63.2,
+      "strut_base_y": 60.0
     },
     {
       "id": "echo_building_9b",
@@ -582,7 +608,9 @@
         127.0,
         -37.3
       ],
-      "match_note": "exact_osm_name='Building 9B'"
+      "match_note": "exact_osm_name='Building 9B'",
+      "sign_base_y": 91.4,
+      "strut_base_y": 88.2
     },
     {
       "id": "echo_infinity_tower",
@@ -616,7 +644,9 @@
         101.8,
         -120.1
       ],
-      "match_note": "exact_osm_name='Infinity Tower'"
+      "match_note": "exact_osm_name='Infinity Tower'",
+      "sign_base_y": 66.2,
+      "strut_base_y": 63.0
     }
   ]
 }
