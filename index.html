@@ -56,6 +56,7 @@
       cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.24);
       background: rgba(12, 18, 34, 0.88); color: #e2e8f0;
       padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      white-space: nowrap; flex-shrink: 0;
       transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
     .btn:hover { background: rgba(30, 41, 69, 0.96); border-color: #38bdf8; color: #fff; }
@@ -65,7 +66,8 @@
 
     .hud-bottom {
       position: fixed; bottom: 14px; left: 16px; right: 16px; z-index: 20;
-      display: flex; align-items: flex-end; justify-content: space-between; pointer-events: none;
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+      gap: 8px; pointer-events: none;
     }
     .controls-card {
       pointer-events: auto;
@@ -73,7 +75,7 @@
       background: rgba(11, 16, 30, 0.86); border: 1px solid rgba(148, 163, 184, 0.2);
       font-size: 11px; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     }
-    .controls-wrap { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+    .controls-wrap { pointer-events: auto; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 32px); }
     .btn-help-close {
       cursor: pointer; border: none; background: transparent; color: #94a3b8;
       font-size: 15px; line-height: 1; padding: 0 2px; margin-left: 2px;
@@ -84,7 +86,11 @@
       background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
       color: #f8fafc; font-family: inherit; font-size: 11px; font-weight: 700;
     }
-    .right-actions { pointer-events: auto; display: flex; gap: 8px; }
+    .right-actions {
+      pointer-events: auto; display: flex; flex-wrap: wrap;
+      justify-content: flex-end; align-items: center; gap: 6px;
+      max-width: calc(100vw - 32px); margin-left: auto;
+    }
     #error-banner {
       display: none; position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
       z-index: 60; padding: 10px 16px; border-radius: 10px;
@@ -139,9 +145,12 @@
     }
     .lm-item:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
     .lm-cat { font-size: 10px; color: #94a3b8; white-space: nowrap; }
-    @media (max-width: 1020px) {
-      #gis-attribution { bottom: 112px !important; right: 12px !important; font-size: 9.5px !important; }
-      #debug-hud { bottom: 136px !important; }
+    @media (max-width: 960px) {
+      .right-actions .btn, .teleports .btn {
+        padding: 5px 10px; font-size: 11px; line-height: 1.2; white-space: nowrap;
+      }
+      .controls-card { padding: 6px 9px; font-size: 10.5px; gap: 6px; }
+      #gis-attribution { right: 12px; font-size: 9.5px !important; }
     }
   </style>
   <script type="importmap">
@@ -214,6 +223,7 @@
     <div class="right-actions">
       <button class="btn" id="btn-gis" title="Toggle 12 km² Gurugram GIS City">Explore 12 km²</button>
       <button class="btn" id="btn-music" title="Toggle Ambient Music">🔇 Music</button>
+      <button class="btn primary" id="btn-sfx" title="Toggle City Sound Effects & Ambience">🔊 SFX</button>
       <button class="btn" id="btn-plane">✈ Plane Mode</button>
       <button class="btn" id="btn-time">Sunset</button>
       <button class="btn" id="btn-cam">3rd Person</button>
@@ -366,7 +376,7 @@
       sunset: {
         label: 'Sunset',
         top: 0x160f30, mid: 0x7b3e60, horizon: 0xf4a26e,
-        fog: 0x7d4c60, fogDensity: 0.0017,
+        fog: 0x8a5264, fogDensity: 0.0012,
         hemiSky: 0xd99e8f, hemiGround: 0x452b2d, hemiInt: 1.05,
         sunCol: 0xffb976, sunInt: 1.85, fillInt: 0.65,
         envInt: 0.85, exposure: 1.02, bloom: 0.13,
@@ -888,10 +898,144 @@
       document.getElementById('btn-music').blur();
     }
     document.getElementById('btn-music').addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); });
-    // Auto-start softly on first user interaction OUTSIDE the Music button
-    // (prevents pointerdown turning music ON right before the button's click immediately toggles it OFF!)
+    // Auto-start softly on first user interaction OUTSIDE the Music/SFX buttons
+    const sfxState = {
+      enabled: true,
+      gain: null,
+      cityGain: null,
+      windGain: null,
+      windFilter: null,
+      cafeGain: null,
+      metroGain: null,
+      jetGain: null,
+      jetOsc: null,
+      rainGain: null,
+      lastStepTime: 0,
+      lastChimeCycle: -1,
+    };
+    function initSfxGraph() {
+      if (sfxState.gain || !audioCtx) return;
+      sfxState.gain = audioCtx.createGain();
+      sfxState.gain.gain.value = sfxState.enabled ? 0.85 : 0.0;
+      sfxState.gain.connect(compNode);
+
+      // Shared 2s looping pink-ish noise buffer for city hum, wind, rain, café murmur & metro whoosh
+      const sr = audioCtx.sampleRate;
+      const nBuf = audioCtx.createBuffer(1, sr * 2, sr);
+      const nd = nBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < nd.length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + w * 0.0990460;
+        b1 = 0.96300 * b1 + w * 0.2965164;
+        b2 = 0.57000 * b2 + w * 1.0526913;
+        nd[i] = (b0 + b1 + b2 + w * 0.1848) * 0.06;
+      }
+      const makeLoop = (type, freq, Q, initGain) => {
+        const src = audioCtx.createBufferSource();
+        src.buffer = nBuf; src.loop = true;
+        const flt = audioCtx.createBiquadFilter();
+        flt.type = type; flt.frequency.value = freq; flt.Q.value = Q;
+        const g = audioCtx.createGain(); g.gain.value = initGain;
+        src.connect(flt); flt.connect(g); g.connect(sfxState.gain);
+        src.start();
+        return { flt, g };
+      };
+      sfxState.cityGain = makeLoop('lowpass', 140, 0.7, 0.0).g;
+      const windN = makeLoop('bandpass', 360, 0.9, 0.0);
+      sfxState.windFilter = windN.flt; sfxState.windGain = windN.g;
+      sfxState.cafeGain = makeLoop('bandpass', 780, 0.85, 0.0).g;
+      sfxState.metroGain = makeLoop('bandpass', 185, 1.4, 0.0).g;
+      sfxState.rainGain = makeLoop('highpass', 2400, 0.6, 0.0).g;
+
+      const jo = audioCtx.createOscillator();
+      jo.type = 'triangle'; jo.frequency.value = 95;
+      const jlp = audioCtx.createBiquadFilter();
+      jlp.type = 'lowpass'; jlp.frequency.value = 260;
+      sfxState.jetGain = audioCtx.createGain(); sfxState.jetGain.gain.value = 0.0;
+      jo.connect(jlp); jlp.connect(sfxState.jetGain); sfxState.jetGain.connect(sfxState.gain);
+      jo.start();
+      sfxState.jetOsc = jo;
+    }
+    function playCarHorn(dist) {
+      if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running') return;
+      const atten = Math.min(1, 1 / (1 + Math.max(0, dist) * 0.08));
+      if (atten < 0.08) return;
+      const now = audioCtx.currentTime;
+      [[0.0, 0.09], [0.15, 0.18]].forEach(([off, dur]) => {
+        [410, 515].forEach((hz) => {
+          const o = audioCtx.createOscillator();
+          const bp = audioCtx.createBiquadFilter();
+          const g = audioCtx.createGain();
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, now + off);
+          bp.type = 'bandpass'; bp.frequency.value = 920; bp.Q.value = 1.6;
+          g.gain.setValueAtTime(0.001, now + off);
+          g.gain.linearRampToValueAtTime(0.095 * atten, now + off + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+          o.connect(bp); bp.connect(g); g.connect(sfxState.gain);
+          o.start(now + off); o.stop(now + off + dur + 0.02);
+        });
+      });
+    }
+    function playFootstep(running) {
+      if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      if (now - sfxState.lastStepTime < (running ? 0.22 : 0.34)) return;
+      sfxState.lastStepTime = now;
+      const len = Math.floor(audioCtx.sampleRate * 0.042);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.value = (running ? 290 : 215) + Math.random() * 55;
+      const g = audioCtx.createGain(); g.gain.value = running ? 0.085 : 0.055;
+      src.connect(bp); bp.connect(g); g.connect(sfxState.gain);
+      src.start(now);
+    }
+    function playLandingThud(strength) {
+      if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(98, now);
+      o.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      g.gain.setValueAtTime(Math.min(0.22, 0.08 + strength * 0.12), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      o.connect(g); g.connect(sfxState.gain);
+      o.start(now); o.stop(now + 0.18);
+    }
+    function playMetroChime(dist) {
+      if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running' || dist > 55) return;
+      const atten = Math.max(0.1, 1 - dist / 55);
+      const now = audioCtx.currentTime;
+      [[523.25, 0.0], [659.25, 0.22]].forEach(([hz, off]) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(hz, now + off);
+        g.gain.setValueAtTime(0.001, now + off);
+        g.gain.linearRampToValueAtTime(0.075 * atten, now + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.55);
+        o.connect(g); g.connect(sfxState.gain);
+        o.start(now + off); o.stop(now + off + 0.58);
+      });
+    }
+    const btnSfx = document.getElementById('btn-sfx');
+    if (btnSfx) {
+      btnSfx.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!ensureAudioGraph()) return;
+        initSfxGraph();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        sfxState.enabled = !sfxState.enabled;
+        btnSfx.textContent = sfxState.enabled ? '🔊 SFX' : '🔇 SFX';
+        btnSfx.classList.toggle('primary', sfxState.enabled);
+        if (sfxState.gain) sfxState.gain.gain.setTargetAtTime(sfxState.enabled ? 0.85 : 0.0, audioCtx.currentTime, 0.08);
+        btnSfx.blur();
+      });
+    }
     const autoUnlock = (e) => {
-      if (e.target && e.target.closest && e.target.closest('#btn-music')) return;
+      if (e.target && e.target.closest && (e.target.closest('#btn-music') || e.target.closest('#btn-sfx'))) return;
+      if (ensureAudioGraph()) initSfxGraph();
       if (!musicOn && !userMuted) setMusicState(true);
       window.removeEventListener('pointerdown', autoUnlock);
       window.removeEventListener('keydown', autoUnlock);
@@ -1032,6 +1176,46 @@
       skyDisc.visible = !m.rain;
       cloudMat.color.setHex(m.clouds);
       rainDrops.visible = m.rain;
+      // Living-World Iteration 1+2 theme curves: wind sway, wet puddles, leaf rim, dark non-glaring sidewalks, car headlight cones & flowing 12km2 traffic!
+      livingState.uWindAmp.value = m.rain ? 2.35 : ((key === 'night' || key === 'emerald' || key === 'cyberpunk') ? 0.55 : 1.0);
+      livingState.uWetness.value = m.rain ? 1.0 : 0.0;
+      livingState.uLeafRimColor.value.setHex(key === 'sunset' ? 0xffb37a : (key === 'day' || key === 'morning' ? 0xd9f99d : 0x38bdf8));
+      if (livingState.sidewalkMats.length > 0) {
+        const swCol = m.rain ? 0x3c434d : ((key === 'day' || key === 'morning') ? 0x9a968e : (key === 'sunset' ? 0x87766e : 0x444952));
+        livingState.sidewalkMats.forEach((sm) => { sm.color.setHex(swCol); sm.roughness = m.rain ? 0.35 : 0.90; });
+      }
+      // Iteration 3: ground Rapid Metro station/skywalk concrete & steel against Night cyan wash
+      if (livingState.stationStructMats.length > 0) {
+        const isDark = key === 'night' || key === 'cyberpunk' || key === 'emerald';
+        const tr = m.rain ? 0.74 : (isDark ? 0.76 : 1.0);
+        const tg = m.rain ? 0.76 : (isDark ? 0.72 : 1.0);
+        const tb = m.rain ? 0.78 : (isDark ? 0.66 : 1.0);
+        const sr = m.rain ? 0.55 : (isDark ? 0.82 : 0.80);
+        livingState.stationStructMats.forEach((entry) => {
+          entry.mat.color.setRGB(entry.baseColor.r * tr, entry.baseColor.g * tg, entry.baseColor.b * tb);
+          entry.mat.roughness = sr;
+        });
+      }
+      if (livingState.stationGlassMats.length > 0) {
+        const sgEmit = { day: 0.06, morning: 0.14, sunset: 0.24, rain: 0.30, night: 0.30, cyberpunk: 0.32, emerald: 0.28 }[key] ?? 0.24;
+        livingState.stationGlassMats.forEach((gm) => { gm.emissiveIntensity = sgEmit; });
+      }
+      if (livingState.distTrainMat) {
+        livingState.distTrainMat.emissiveIntensity = key === 'day' ? 0.08 : (key === 'morning' ? 0.35 : (key === 'sunset' ? 1.05 : 1.45));
+      }
+      if (livingState.distTrainLampMesh) livingState.distTrainLampMesh.visible = key !== 'day';
+      const coneOp = key === 'day' ? 0.0 : (key === 'morning' ? 0.16 : (key === 'sunset' ? 0.45 : 0.72));
+      if (livingState.carConeMat) livingState.carConeMat.opacity = coneOp;
+      if (livingState.carConeMesh) livingState.carConeMesh.visible = coneOp > 0.01;
+      if (livingState.metroBeamMat) {
+        livingState.metroBeamMat.opacity = coneOp * 0.9;
+        livingState.metroBeamMesh.visible = coneOp > 0.01;
+      }
+      if (livingState.distHeadMat) {
+        livingState.distHeadMat.color.setHex(key === 'day' ? 0x3a404a : 0xfff0cf);
+        livingState.distHeadMat.toneMapped = key === 'day';
+      }
+      if (livingState.distTailMesh) livingState.distTailMesh.visible = key !== 'day' && key !== 'morning';
       upgradedGlassMats.forEach((gm) => {
         gm.emissiveIntensity = m.winEmit * (gm.userData?.gisEmitMul ?? 1.0);
         gm.emissive.setHex(m.winTint);
@@ -1366,14 +1550,17 @@
         hairTones[i % hairTones.length],
         { seated: false, pose, hasBag: i % 2 === 0 }
       );
-      const t0 = Math.random();
+      // Stagger evenly along each walkway so zero trios spawn clumped on frame 1!
+      const slot = Math.floor(i / walkPaths.length);
+      const countOnPath = Math.ceil(18 / walkPaths.length);
+      const t0 = THREE.MathUtils.clamp((slot + 0.5) / countOnPath + (i % 2 === 0 ? -0.06 : 0.06), 0.06, 0.94);
       npc.g.position.set(
         THREE.MathUtils.lerp(path.ax, path.bx, t0),
         path.y,
         THREE.MathUtils.lerp(path.az, path.bz, t0)
       );
       npcGroup.add(npc.g);
-      npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.04 + Math.random() * 0.03, phase: Math.random() * 6.28 });
+      npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.04 + Math.random() * 0.03, phase: Math.random() * 6.28, curYaw: 0, waveTimer: 0, waveCooldown: Math.random() * 5, hx: npc.g.position.x, hz: npc.g.position.z, speedM: 1.55 + Math.random() * 0.85, sidestepSign: i % 2 === 0 ? 1 : -1 });
     }
 
     // Spaced outdoor café umbrella tables WITH wooden chairs, food plates, coffee mugs & seated eating guests!
@@ -1645,6 +1832,419 @@
     const carGroups = []; // { group, dir, baseX }
     const colliders = []; // simple AABB { minX, maxX, minZ, maxZ }
 
+    // (D3) One reused dynamic headlight spill PointLight (intensity 0 by default -> zero shader recompilation!)
+    const dynHeadlight = new THREE.PointLight(0xffe7b8, 0, 16, 1.8);
+    dynHeadlight.position.set(0, 1.2, 24);
+    scene.add(dynHeadlight);
+
+    // Living-World Iteration 1+2 shared state (zero per-frame allocations!)
+    const livingState = {
+      uTime: { value: 0 },
+      uWindAmp: { value: 1.0 },
+      uWetness: { value: 0.0 },
+      uLeafRimColor: { value: new THREE.Color(0xffcfa0) },
+      uSunDir: { value: new THREE.Vector3(-0.6, 0.5, 0.6).normalize() },
+      sidewalkMats: [],
+      stationStructMats: [],
+      stationGlassMats: [],
+      stringBulbMats: [],
+      carConeMat: null,
+      carConeMesh: null,
+      carHazardMesh: null,
+      carShadowMesh: null,
+      metroBeamMat: null,
+      metroBeamMesh: null,
+      distHeadMat: null,
+      distHeadMesh: null,
+      distTailMesh: null,
+      distCars: [],
+      distTrains: [],
+      distTrainMesh: null,
+      distTrainMat: null,
+      distTrainLampMesh: null,
+      metroPos: 0,
+      metroVel: 14,
+      metroDwell: 0,
+      metroDir: 1,
+      metroChimed: false,
+      squashY: 1.0,
+      squashVel: 0.0,
+      camDipY: 0.0,
+      prevVy: 0.0,
+      sprintDustTimer: 0.0,
+      contrailTimer: 0.0,
+      contrailIdx: 0,
+      dustIdx: 0,
+    };
+
+    function makeRapidMetroLiveryAtlas() {
+      const cA = document.createElement('canvas'); cA.width = 512; cA.height = 256;
+      const cE = document.createElement('canvas'); cE.width = 512; cE.height = 256;
+      const a = cA.getContext('2d'); const e = cE.getContext('2d');
+      e.fillStyle = '#000000'; e.fillRect(0, 0, 512, 256);
+
+      // Roof strip (y: 0..64)
+      a.fillStyle = '#b8c0c8'; a.fillRect(0, 0, 512, 64);
+      a.fillStyle = '#737c88';
+      a.fillRect(96, 12, 86, 40); a.fillRect(330, 12, 86, 40);
+      a.strokeStyle = 'rgba(40,48,58,0.45)'; a.lineWidth = 2;
+      for (let x = 64; x < 512; x += 64) { a.beginPath(); a.moveTo(x, 0); a.lineTo(x, 64); a.stroke(); }
+
+      // Side fascia (y: 64..192): brushed silver + teal Rapid Metro stripe + tinted glowing window ribbon + doors
+      a.fillStyle = '#cfd6dc'; a.fillRect(0, 64, 512, 128);
+      a.fillStyle = '#0ea5a4'; a.fillRect(0, 146, 512, 16);
+      a.fillStyle = '#0369a1'; a.fillRect(0, 162, 512, 6);
+      // Dark tinted continuous window ribbon
+      a.fillStyle = '#121821'; a.fillRect(10, 84, 492, 48);
+      for (let wx = 18; wx < 490; wx += 42) {
+        const isDoor = (wx > 120 && wx < 170) || (wx > 320 && wx < 370);
+        if (isDoor) {
+          a.fillStyle = '#9aa4b0'; a.fillRect(wx - 4, 80, 44, 98);
+          a.fillStyle = '#121821'; a.fillRect(wx, 88, 16, 42); a.fillRect(wx + 20, 88, 16, 42);
+          e.fillStyle = '#ffe5b4'; e.fillRect(wx + 2, 90, 12, 38); e.fillRect(wx + 22, 90, 12, 38);
+          a.strokeStyle = '#475569'; a.lineWidth = 2; a.strokeRect(wx - 4, 80, 44, 98);
+        } else {
+          a.fillStyle = '#1e293b'; a.fillRect(wx, 88, 34, 40);
+          e.fillStyle = (wx % 84 === 18) ? '#ffd799' : '#bae6fd';
+          e.fillRect(wx + 2, 90, 30, 34);
+          // Subtle passenger silhouette dividers
+          e.fillStyle = 'rgba(0,0,0,0.55)'; e.fillRect(wx + 12, 98, 7, 26);
+        }
+      }
+
+      // Cab ends (y: 192..256)
+      a.fillStyle = '#cbd5e1'; a.fillRect(0, 192, 512, 64);
+      a.fillStyle = '#0f172a'; a.fillRect(28, 200, 456, 32);
+      a.fillStyle = '#0ea5a4'; a.fillRect(0, 238, 512, 12);
+      e.fillStyle = '#fbbf24'; e.fillRect(190, 196, 132, 8);
+      e.fillStyle = '#fff3d6'; e.fillRect(58, 240, 48, 8); e.fillRect(406, 240, 48, 8);
+
+      const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
+      const map = new THREE.CanvasTexture(cA); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = maxAniso;
+      const emap = new THREE.CanvasTexture(cE); emap.colorSpace = THREE.SRGBColorSpace; emap.flipY = false; emap.anisotropy = maxAniso;
+      return { map, emap };
+    }
+
+    function remapBoxGeoToAtlas(geo) {
+      // Three.js BoxGeometry face order: +X, -X, +Y, -Y, +Z, -Z (4 verts per face)
+      const uv = geo.attributes.uv;
+      const setRect = (fi, v0, v1) => {
+        const base = fi * 4;
+        uv.setXY(base + 0, 0, v1); uv.setXY(base + 1, 1, v1);
+        uv.setXY(base + 2, 0, v0); uv.setXY(base + 3, 1, v0);
+      };
+      setRect(0, 0.25, 0.75); setRect(1, 0.25, 0.75); // sides -> fascia
+      setRect(2, 0.00, 0.25); setRect(3, 0.00, 0.25); // roof/bottom
+      setRect(4, 0.75, 1.00); setRect(5, 0.75, 1.00); // front/rear cab ends
+      uv.needsUpdate = true;
+    }
+
+    function makeTaperedTrailTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 32;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 32);
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.22)');
+      g.addColorStop(0.85, 'rgba(255,255,255,0.78)');
+      g.addColorStop(1.0, 'rgba(255,255,255,1.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 4, 128, 24);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeSoftDotTex(innerRgba, midRgba) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0.0, innerRgba); g.addColorStop(0.45, midRgba); g.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeCarShadowTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 32, 8, 64, 32, 58);
+      g.addColorStop(0.0, 'rgba(0,0,0,0.72)'); g.addColorStop(0.6, 'rgba(0,0,0,0.40)'); g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 64);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function attachWorldSidewalkShader(mat) {
+      mat.map = null; mat.roughnessMap = null;
+      mat.metalness = 0.0; mat.roughness = 0.90; mat.envMapIntensity = 0.28;
+      mat.customProgramCacheKey = () => 'hero-sidewalk-world-v2';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWetness = livingState.uWetness;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vSwWorldPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSwWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uWetness;\nvarying vec3 vSwWorldPos;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             vec2 swP = vSwWorldPos.xz;
+             vec2 tileSz = vec2(0.90, 0.60);
+             float swRow = floor(swP.y / tileSz.y);
+             vec2 swSt = vec2(swP.x + mod(swRow, 2.0) * (tileSz.x * 0.5), swP.y) / tileSz;
+             vec2 swCell = floor(swSt);
+             vec2 swF = fract(swSt);
+             vec2 swFw = fwidth(swSt);
+             vec2 swEdge = smoothstep(vec2(0.032) - swFw, vec2(0.032) + swFw, swF)
+                         * smoothstep(vec2(0.032) - swFw, vec2(0.032) + swFw, 1.0 - swF);
+             float slabMask = swEdge.x * swEdge.y;
+             float hSlab = fract(sin(dot(swCell, vec2(127.1, 311.7))) * 43758.5453);
+             float swGrain = fract(sin(dot(floor(swP * 18.0), vec2(12.9898, 78.233))) * 43758.5453);
+             vec3 slabCol = diffuseColor.rgb * mix(0.88, 1.10, hSlab) * mix(0.94, 1.04, swGrain);
+             diffuseColor.rgb = mix(diffuseColor.rgb * 0.52, slabCol, slabMask);
+             float swPn = sin(swP.x * 0.19) * sin(swP.y * 0.23) * 0.5 + sin((swP.x + swP.y) * 0.11 + 1.7) * 0.5;
+             float swPuddle = smoothstep(0.28, 0.62, swPn) * uWetness;
+             diffuseColor.rgb *= mix(1.0, 0.52, swPuddle);`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             roughnessFactor = mix(mix(0.92, 0.84, fract(sin(dot(floor(vSwWorldPos.xz / vec2(0.90, 0.60)), vec2(127.1, 311.7))) * 43758.5453)), 0.08, smoothstep(0.28, 0.62, sin(vSwWorldPos.x * 0.19) * sin(vSwWorldPos.z * 0.23) * 0.5 + sin((vSwWorldPos.x + vSwWorldPos.z) * 0.11 + 1.7) * 0.5) * uWetness);`
+          );
+      };
+    }
+
+    function attachPoolRippleShader(mat) {
+      mat.customProgramCacheKey = () => 'hero-pool-ripple-v2';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = livingState.uTime;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vWp;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float rw = sin(vWp.x * 2.4 + uTime * 2.2) * cos(vWp.z * 2.1 - uTime * 1.8)
+                      + 0.5 * sin((vWp.x - vWp.z) * 3.8 + uTime * 3.1);
+             diffuseColor.rgb *= (1.0 + rw * 0.12);`
+          );
+      };
+    }
+
+    function attachFoliageWindShader(mat, isInstanced) {
+      mat.customProgramCacheKey = () => `tsc-foliage-wind-${isInstanced ? 'inst' : 'hero'}-v2`;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = livingState.uTime;
+        shader.uniforms.uWindAmp = livingState.uWindAmp;
+        shader.uniforms.uLeafRimColor = livingState.uLeafRimColor;
+        shader.uniforms.uSunDir = livingState.uSunDir;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             uniform float uTime;
+             uniform float uWindAmp;
+             varying vec3 vLeafWorldPos;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             ${isInstanced
+               ? `vec2 wXZ = instanceMatrix[3].xz;
+                  float wPin = smoothstep(1.8, 7.2, transformed.y);`
+               : `vec2 wXZ = position.xz * 0.45;
+                  float wPin = smoothstep(2.4, 6.8, position.y);`}
+             float env = 0.55 + 0.45 * sin(uTime * 0.38 + dot(wXZ, vec2(0.014, 0.011)));
+             float breeze = sin(uTime * 1.45 + dot(wXZ, vec2(0.09, 0.13))) * 0.24 * env;
+             float flutter = sin(uTime * 4.4 + transformed.x * 3.1 + transformed.z * 2.7) * 0.04;
+             transformed.x += (breeze + flutter) * wPin * uWindAmp;
+             transformed.z += (breeze * 0.65 - flutter * 0.5) * wPin * uWindAmp;
+             vLeafWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+          );
+        if (!isInstanced) {
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uLeafRimColor;\nuniform vec3 uSunDir;\nvarying vec3 vLeafWorldPos;')
+            .replace(
+              '#include <color_fragment>',
+              `#include <color_fragment>
+               // Multi-octave isotropic 3D value noise FBM kills corduroy striping on hero canopies!
+               float lh1 = fract(sin(dot(floor(vLeafWorldPos * 0.90), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               vec3 lp = vLeafWorldPos * 2.15 + vec3(17.3, 9.1, 23.7);
+               vec3 li = floor(lp); vec3 lf = fract(lp); lf = lf * lf * (3.0 - 2.0 * lf);
+               float n000 = fract(sin(dot(li, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n100 = fract(sin(dot(li + vec3(1,0,0), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n010 = fract(sin(dot(li + vec3(0,1,0), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n110 = fract(sin(dot(li + vec3(1,1,0), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n001 = fract(sin(dot(li + vec3(0,0,1), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n101 = fract(sin(dot(li + vec3(1,0,1), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n011 = fract(sin(dot(li + vec3(0,1,1), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n111 = fract(sin(dot(li + vec3(1,1,1), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+               float n2 = mix(mix(mix(n000,n100,lf.x), mix(n010,n110,lf.x), lf.y), mix(mix(n001,n101,lf.x), mix(n011,n111,lf.x), lf.y), lf.z);
+               float n3 = fract(sin(dot(floor(vLeafWorldPos * 5.2 + vec3(4.2, 31.8, 11.4)), vec3(12.9, 78.2, 45.1))) * 43758.5453);
+               float fbmLeaf = lh1 * 0.35 + n2 * 0.50 + n3 * 0.15;
+               diffuseColor.rgb *= mix(0.68, 1.24, fbmLeaf);
+               diffuseColor.rgb *= mix(0.82, 1.12, smoothstep(2.2, 6.4, vLeafWorldPos.y));
+               float rim = pow(clamp(dot(normalize(cameraPosition - vLeafWorldPos), -uSunDir), 0.0, 1.0), 3.0);
+               diffuseColor.rgb += uLeafRimColor * rim * 0.18;`
+            );
+        }
+      };
+    }
+
+    function makeSidewalkPaverTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#c8c4bc'; ctx.fillRect(0, 0, 256, 256);
+      let s = 31337;
+      const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+      for (let y = 0; y < 256; y += 32) {
+        for (let x = 0; x < 256; x += 32) {
+          const v = Math.floor(182 + rand() * 32);
+          ctx.fillStyle = `rgb(${v},${v - 2},${v - 6})`;
+          ctx.fillRect(x + 1, y + 1, 30, 30);
+        }
+      }
+      ctx.strokeStyle = 'rgba(70,74,82,0.45)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 256; k += 32) {
+        ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, k); ctx.lineTo(256, k); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 2);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeHeadlightConeTex() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 128);
+      // Dual soft headlight beams pointing toward -Y (mapped along forward car axis!)
+      [42, 86].forEach((cx) => {
+        const g = ctx.createRadialGradient(cx, 118, 2, cx, 66, 62);
+        g.addColorStop(0.0, 'rgba(255,246,214,0.92)');
+        g.addColorStop(0.35, 'rgba(255,228,168,0.40)');
+        g.addColorStop(1.0, 'rgba(255,210,120,0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, 122);
+        ctx.lineTo(cx - 32, 8);
+        ctx.lineTo(cx + 32, 8);
+        ctx.lineTo(cx + 7, 122);
+        ctx.closePath();
+        ctx.fill();
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // (B2) 24-Bird Living Flocks: 10 startled CyberHub plaza pigeons + 14 soaring urban birds (1 InstancedMesh call!)
+    const BIRD_COUNT = 24;
+    const birdGeo = new THREE.BufferGeometry();
+    // Low-poly dart body + swept wings (|x| > 0.08 flaps smoothly in vertex shader!)
+    const bv = new Float32Array([
+      0, 0, -0.32,   -0.07, 0, 0.14,    0.07, 0, 0.14,  // body
+      -0.07, 0, -0.10, -0.52, 0.02, 0.10, -0.07, 0, 0.16, // left wing
+      0.07, 0, -0.10,  0.07, 0, 0.16,   0.52, 0.02, 0.10, // right wing
+    ]);
+    birdGeo.setAttribute('position', new THREE.BufferAttribute(bv, 3));
+    const birdWingData = new Float32Array(BIRD_COUNT * 2);
+    birdGeo.setAttribute('aWing', new THREE.InstancedBufferAttribute(birdWingData, 2));
+    birdGeo.computeVertexNormals();
+    const birdMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, side: THREE.DoubleSide });
+    birdMat.customProgramCacheKey = () => 'tsc-birds-flap-v1';
+    birdMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = livingState.uTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aWing;\nuniform float uTime;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat wMask = smoothstep(0.08, 0.50, abs(transformed.x));\ntransformed.y += sin(uTime * aWing.x) * aWing.y * wMask;`);
+    };
+    const birdMesh = new THREE.InstancedMesh(birdGeo, birdMat, BIRD_COUNT);
+    const birds = [];
+    const birdDummy = new THREE.Object3D();
+    const birdCol = new THREE.Color();
+    for (let i = 0; i < BIRD_COUNT; i++) {
+      const isPigeon = i < 10;
+      const angle = (i / 10) * Math.PI * 2;
+      const homeX = isPigeon ? (11 + Math.cos(angle) * (2.6 + (i % 3) * 1.1)) : ((i - 17) * 14);
+      const homeZ = isPigeon ? (0.4 + Math.sin(angle) * (2.2 + (i % 2) * 0.9)) : ((i % 2 === 0 ? -1 : 1) * 28);
+      const baseY = isPigeon ? 1.15 : (28 + (i % 5) * 9);
+      birds.push({
+        isPigeon, homeX, homeZ, baseY,
+        x: homeX, y: baseY, z: homeZ,
+        yaw: Math.random() * Math.PI * 2,
+        scared: 0, phase: Math.random() * 6.28,
+        orbitR: isPigeon ? (8 + Math.random() * 6) : (26 + Math.random() * 34),
+        orbitSpeed: (isPigeon ? 0.65 : 0.16) * (i % 2 === 0 ? 1 : -1),
+      });
+      birdCol.setHex(isPigeon ? (i % 3 === 0 ? 0xa3b1c2 : (i % 4 === 1 ? 0x6b7280 : 0x526575)) : 0x334155);
+      birdMesh.setColorAt(i, birdCol);
+    }
+    if (birdMesh.instanceColor) birdMesh.instanceColor.needsUpdate = true;
+    birdMesh.frustumCulled = false;
+    scene.add(birdMesh);
+
+    // (D2) Pooled Ground Dust Puffs (+1 InstancedMesh, 32 soft quads, 0 per-frame allocations!)
+    const DUST_COUNT = 32;
+    const dustPuffGeo = new THREE.PlaneGeometry(0.65, 0.65);
+    const dustPuffMat = new THREE.MeshBasicMaterial({
+      color: 0xd6cfc2, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const dustPuffMesh = new THREE.InstancedMesh(dustPuffGeo, dustPuffMat, DUST_COUNT);
+    const dustPool = Array.from({ length: DUST_COUNT }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 0.55, scale: 0.3 }));
+    dustPuffMesh.frustumCulled = false;
+    scene.add(dustPuffMesh);
+    const fxDummy = new THREE.Object3D();
+    function spawnDustBurst(wx, wy, wz, count = 4, power = 1.0) {
+      for (let k = 0; k < count; k++) {
+        const p = dustPool[livingState.dustIdx % DUST_COUNT];
+        livingState.dustIdx++;
+        const a = Math.random() * Math.PI * 2;
+        p.x = wx + Math.cos(a) * 0.25; p.y = wy + 0.12; p.z = wz + Math.sin(a) * 0.25;
+        p.vx = Math.cos(a) * (0.9 + Math.random() * 1.1) * power;
+        p.vy = (0.7 + Math.random() * 0.9) * power;
+        p.vz = Math.sin(a) * (0.9 + Math.random() * 1.1) * power;
+        p.age = 0; p.life = 0.45 + Math.random() * 0.25;
+        p.scale = 0.45 + Math.random() * 0.5;
+      }
+    }
+
+    // (D2) Pooled Wingtip Contrail Ribbon (+1 InstancedMesh, 48 vapor segments!)
+    const TRAIL_COUNT = 48;
+    const trailGeo = new THREE.PlaneGeometry(0.45, 2.2);
+    trailGeo.rotateX(-Math.PI / 2);
+    const trailMat = new THREE.MeshBasicMaterial({
+      color: 0xf1f5f9, transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
+    const trailMesh = new THREE.InstancedMesh(trailGeo, trailMat, TRAIL_COUNT);
+    const trailPool = Array.from({ length: TRAIL_COUNT }, () => ({ x: 0, y: -999, z: 0, yaw: 0, age: 9, life: 0.9, w: 0.5 }));
+    trailMesh.frustumCulled = false;
+    scene.add(trailMesh);
+
+    // (C3) Hero Rapid Metro headlight projection beam (+1 flat additive quad attached to metroGroup!)
+    const metroBeamGeo = new THREE.PlaneGeometry(8.5, 20.0);
+    metroBeamGeo.rotateX(-Math.PI / 2);
+    const metroBeamMat = new THREE.MeshBasicMaterial({
+      map: makeHeadlightConeTex(),
+      transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false,
+    });
+    const metroBeamMesh = new THREE.Mesh(metroBeamGeo, metroBeamMat);
+    metroBeamMesh.position.set(22, 9.88, 45.2);
+    metroBeamMesh.rotation.y = Math.PI / 2;
+    metroGroup.add(metroBeamMesh);
+    livingState.metroBeamMat = metroBeamMat;
+    livingState.metroBeamMesh = metroBeamMesh;
+
     // Load exported DLF Cyber City .glb
     const loader = new GLTFLoader();
     loader.load(
@@ -1687,7 +2287,20 @@
             obj.material = cloneMat;
           } else if (obj.material) {
             const mname = obj.material.name || '';
-            if (mname === 'Asphalt') {
+            if (obj.name === 'Sidewalk_North' || obj.name === 'Sidewalk_South') {
+              // Fix bright white night glare AND UV stretching with world-space running-bond granite pavers + Monsoon puddles!
+              obj.material = obj.material.clone();
+              attachWorldSidewalkShader(obj.material);
+              const curK = timeOrder[timeIdx];
+              obj.material.color.setHex((curK === 'day' || curK === 'morning') ? 0x9a968e : (curK === 'sunset' ? 0x87766e : 0x444952));
+              livingState.sidewalkMats.push(obj.material);
+            } else if (mname === 'LeafDeep' || mname === 'LeafLush') {
+              // Hero tree breeze sway + mottled leaf cluster breakup (kills smooth plastic blob look!)
+              obj.material = obj.material.clone();
+              obj.material.roughness = 0.86;
+              obj.material.envMapIntensity = 0.45;
+              attachFoliageWindShader(obj.material, false);
+            } else if (mname === 'Asphalt') {
               obj.material.roughness = 0.58;
               obj.material.metalness = 0.05;
             } else if (mname === 'SilverAlu' || mname === 'ChampagneAlu' || mname === 'DarkSteel') {
@@ -1711,9 +2324,11 @@
               obj.material.color.setHex(mname === 'MetroWin' ? 0x264864 : 0x48321e);
               // Keep lobbies softly lit — don't push into bright LED strip array!
             } else if (mname === 'PoolWater') {
-              obj.material.roughness = 0.05;
-              obj.material.metalness = 0.5;
+              obj.material = obj.material.clone();
+              obj.material.roughness = 0.06;
+              obj.material.metalness = 0.55;
               obj.material.emissiveIntensity = 0.65;
+              attachPoolRippleShader(obj.material);
               accentLightMats.push(obj.material);
             } else if (mname === 'GraniteFluted') {
               obj.material.color.setHex(0x2d2a28);
@@ -1731,6 +2346,10 @@
               mname === 'TaillightGlow' || mname === 'LampLED' || mname === 'StringBulb' ||
               mname.startsWith('LED_')
             ) {
+              if (mname === 'StringBulb') {
+                obj.material = obj.material.clone();
+                livingState.stringBulbMats.push({ mat: obj.material, phase: livingState.stringBulbMats.length * 0.7 });
+              }
               obj.material.emissiveIntensity = TIME_MODES[timeOrder[timeIdx]].stripEmit;
               accentLightMats.push(obj.material);
             } else if (obj.material.emissiveIntensity > 1.25) {
@@ -1746,6 +2365,45 @@
             obj.material.polygonOffsetFactor = -2;
             obj.material.polygonOffsetUnits = -2;
             obj.renderOrder = 2;
+          }
+
+          // Iteration 3: ground Rapid Metro station/skywalk structure & dial down chalky pale-cyan StationGlass glow
+          if (obj.isMesh && obj.material && (obj.name.startsWith('Station_') || obj.name.startsWith('Skywalk_'))) {
+            const smName = obj.material.name || '';
+            if (smName === 'StationGlass') {
+              if (!obj.name.startsWith('Skywalk_Glass')) obj.material = obj.material.clone();
+              obj.material.color.setHex(0x183548);
+              obj.material.emissive.setHex(0x1e5c78);
+              obj.material.roughness = 0.14;
+              obj.material.metalness = 0.42;
+              obj.material.envMapIntensity = 0.65;
+              const curK = timeOrder[timeIdx];
+              obj.material.emissiveIntensity = { day: 0.06, morning: 0.14, sunset: 0.24, rain: 0.30, night: 0.30, cyberpunk: 0.32, emerald: 0.28 }[curK] ?? 0.24;
+              livingState.stationGlassMats.push(obj.material);
+            } else if (
+              !obj.name.includes('Sign') && !obj.name.includes('LightCore') &&
+              !obj.name.includes('Strip') && !obj.name.includes('Glow') &&
+              !smName.includes('Strip') && !smName.includes('Sign') && !smName.includes('LED')
+            ) {
+              // Clone so unrelated towers sharing SilverAlu/DarkSteel/Concrete keep their original look
+              const stMat = obj.material.clone();
+              if (obj.name === 'Station_RoofArch') stMat.metalness = 0.25;
+              stMat.roughness = Math.max(stMat.roughness ?? 0.6, 0.80);
+              stMat.envMapIntensity = 0.35;
+              const baseColor = stMat.color.clone();
+              const curK = timeOrder[timeIdx];
+              const isDark = curK === 'night' || curK === 'cyberpunk' || curK === 'emerald';
+              const isRain = TIME_MODES[curK].rain;
+              if (isRain) {
+                stMat.color.setRGB(baseColor.r * 0.74, baseColor.g * 0.76, baseColor.b * 0.78);
+                stMat.roughness = 0.55;
+              } else if (isDark) {
+                stMat.color.setRGB(baseColor.r * 0.76, baseColor.g * 0.72, baseColor.b * 0.66);
+                stMat.roughness = 0.82;
+              }
+              obj.material = stMat;
+              livingState.stationStructMats.push({ mat: stMat, baseColor });
+            }
           }
 
           // Shift the single NH-48 median lamp at X=34 east beside the skywalk so the Rapid Metro sign is 100% clear
@@ -1792,14 +2450,121 @@
           // Blender Y = -35.8/-39.5 -> Three.js Z = +35.8/+39.5 (Eastbound, +X)
           const dir = center.z < 31 ? -1 : 1;
           const baseSpeed = 11 + Math.random() * 6;
+          const headMeshes = parts.filter((p) => p.name.includes('_HL_'));
+          headMeshes.forEach((hm) => { if (hm.material) hm.material = hm.material.clone(); });
           const tailMeshes = parts.filter((p) => p.name.includes('_TL_'));
           tailMeshes.forEach((tm) => { if (tm.material) tm.material = tm.material.clone(); });
+          // Iteration 3: Night metallic paint & reflective cabin glass sheen so dark sedans catch rim highlights (0 extra calls)
+          parts.forEach((p) => {
+            if (!p.isMesh || !p.material) return;
+            const pn = p.name;
+            if (pn.includes('_Wheel') || pn.includes('_HL_') || pn.includes('_TL_')) return;
+            const pm = p.material;
+            if (pn.includes('_Cabin') || pm.name === 'CarGlass') {
+              pm.roughness = 0.08;
+              pm.metalness = 0.12;
+              pm.envMapIntensity = 1.55;
+              pm.color.setHex(0x24384e);
+            } else if (pn.includes('_Lower') || pn.includes('_Roof')) {
+              pm.metalness = Math.max(pm.metalness ?? 0, 0.55);
+              pm.roughness = Math.min(pm.roughness ?? 0.5, 0.28);
+              pm.envMapIntensity = 1.45;
+              if (pm.isMeshPhysicalMaterial) {
+                pm.clearcoat = 0.85;
+                pm.clearcoatRoughness = 0.14;
+              }
+              if (pm.name === 'CarBlack' && pm.color.r < 0.08) {
+                pm.color.setHex(0x202630);
+              }
+            }
+          });
+          // Pivot-safe wheel spin setup: re-center each wheel geometry to its true hub origin once!
+          const wheelMeshes = [];
+          parts.filter((p) => p.name.includes('_Wheel')).forEach((wm) => {
+            if (!wm.geometry) return;
+            wm.geometry = wm.geometry.clone();
+            wm.geometry.computeBoundingBox();
+            const wb = wm.geometry.boundingBox;
+            const wc = wb.getCenter(new THREE.Vector3());
+            if (wc.length() > 0.05) {
+              wm.geometry.translate(-wc.x, -wc.y, -wc.z);
+              wm.position.add(wc);
+            }
+            const radius = Math.max(0.28, (wb.max.z - wb.min.z) * 0.5);
+            wheelMeshes.push({ mesh: wm, radius });
+          });
+          // Car_N_Wheel cylinder axle is local Y (rotated +90 deg X in Blender) -> rotateY spins upright with ZERO tilt!
           carGroups.push({
             group: g, dir, baseSpeed, speed: baseSpeed,
             laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
-            tailMeshes,
+            headMeshes, tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
           });
         });
+
+        // (C1) Shared InstancedMesh asphalt headlight cones, front+rear amber hazard blinkers & ground contact shadows (+3 small calls)
+        if (carGroups.length > 0) {
+          const curK = timeOrder[timeIdx];
+          const initConeOp = curK === 'day' ? 0.0 : (curK === 'morning' ? 0.16 : (curK === 'sunset' ? 0.45 : 0.72));
+          const coneGeo = new THREE.PlaneGeometry(4.8, 11.2);
+          coneGeo.rotateX(-Math.PI / 2);
+          const coneMat = new THREE.MeshBasicMaterial({
+            map: makeHeadlightConeTex(),
+            transparent: true, opacity: initConeOp, blending: THREE.AdditiveBlending,
+            depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false,
+          });
+          const coneMesh = new THREE.InstancedMesh(coneGeo, coneMat, carGroups.length);
+          coneMesh.visible = initConeOp > 0.01;
+          coneMesh.frustumCulled = false;
+          scene.add(coneMesh);
+          livingState.carConeMat = coneMat;
+          livingState.carConeMesh = coneMesh;
+
+          const hazGeo = new THREE.PlaneGeometry(0.55, 0.55);
+          const hazMat = new THREE.MeshBasicMaterial({
+            map: makeSoftDotTex('rgba(255,200,60,1.0)', 'rgba(255,140,12,0.75)'),
+            transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending,
+            depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+          });
+          const hazMesh = new THREE.InstancedMesh(hazGeo, hazMat, carGroups.length * 4);
+          hazMesh.frustumCulled = false;
+          scene.add(hazMesh);
+          livingState.carHazardMesh = hazMesh;
+
+          const shGeo = new THREE.PlaneGeometry(1, 1);
+          shGeo.rotateX(-Math.PI / 2);
+          const shMat = new THREE.MeshBasicMaterial({
+            map: makeCarShadowTex(), transparent: true, opacity: 0.72,
+            depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
+          });
+          const shMesh = new THREE.InstancedMesh(shGeo, shMat, carGroups.length);
+          shMesh.frustumCulled = false;
+          scene.add(shMesh);
+          livingState.carShadowMesh = shMesh;
+        }
+
+        // One-time raycast grounds all 10 CyberHub plaza pigeons cleanly ON TOP of the Amphitheater stage/pavers!
+        root.updateMatrixWorld(true);
+        const pigeonFloors = [];
+        root.traverse((o) => {
+          if (o.isMesh && o.name && (o.name.startsWith('Amphi_') || o.name.startsWith('CH_') || o.name.startsWith('Plaza') || o.name.startsWith('Ground'))) {
+            if (!o.name.includes('Sign') && !o.name.includes('Bulb') && !o.name.includes('Canopy') && !o.name.includes('Umbrella') && !o.name.includes('Pillar')) {
+              pigeonFloors.push(o);
+            }
+          }
+        });
+        if (pigeonFloors.length > 0) {
+          const pRay = new THREE.Raycaster();
+          const downV = new THREE.Vector3(0, -1, 0);
+          birds.forEach((b) => {
+            if (!b.isPigeon) return;
+            pRay.set(new THREE.Vector3(b.homeX, 18.0, b.homeZ), downV);
+            const hits = pRay.intersectObjects(pigeonFloors, false);
+            if (hits.length > 0 && hits[0].point.y < 3.5) {
+              b.baseY = hits[0].point.y + 0.08;
+              b.y = b.baseY;
+            }
+          });
+        }
 
         // Auto-generate EXACT physical Box3 colliders from EVERY building, tower, pillar & pavilion mesh!
         root.updateMatrixWorld(true);
@@ -1875,6 +2640,20 @@
     const controlsBar = document.getElementById('controls-bar');
     const btnHelpToggle = document.getElementById('btn-help-toggle');
     const zoneDot = document.getElementById('zone-dot');
+    const hudBottomEl = document.querySelector('.hud-bottom');
+
+    function syncHudBottomOffsets() {
+      if (!hudBottomEl) return;
+      const rect = hudBottomEl.getBoundingClientRect();
+      const baseBottom = Math.max(58, Math.round(window.innerHeight - rect.top) + 10);
+      const attrEl = document.getElementById('gis-attribution');
+      const dbgEl = document.getElementById('debug-hud');
+      if (attrEl) attrEl.style.bottom = `${baseBottom}px`;
+      if (dbgEl) dbgEl.style.bottom = `${attrEl ? baseBottom + Math.max(24, Math.round(attrEl.getBoundingClientRect().height) + 6) : baseBottom}px`;
+    }
+    if (window.ResizeObserver && hudBottomEl) {
+      new ResizeObserver(() => syncHudBottomOffsets()).observe(hudBottomEl);
+    }
 
     function renderControlsBar() {
       if (state.planeMode) {
@@ -1882,6 +2661,7 @@
       } else {
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
       }
+      requestAnimationFrame(syncHudBottomOffsets);
     }
     let controlsVisible = true;
     renderControlsBar();
@@ -1889,6 +2669,7 @@
       controlsVisible = !controlsVisible;
       controlsBar.style.display = controlsVisible ? 'flex' : 'none';
       btnHelpToggle.textContent = controlsVisible ? '×' : '?';
+      requestAnimationFrame(syncHudBottomOffsets);
       e.currentTarget.blur();
     });
 
@@ -1896,7 +2677,7 @@
       state.planeMode = !state.planeMode;
       if (state.planeMode) {
         player.root.visible = false;
-        plane.root.visible = true;
+        plane.root.visible = !state.firstPerson;
         // Take off smoothly right above CyberHub overlooking Gateway Tower & NH-48!
         state.pos.set(11, Math.max(46, state.pos.y + 38), 64);
         state.yaw = 0.08;
@@ -2217,14 +2998,38 @@
     function flyToLandmark(fly) {
       if (!fly) return;
       if (!state.planeMode) togglePlaneMode();
-      state.pos.set(fly.camPos.x, Math.max(22, fly.camPos.y), fly.camPos.z);
-      const vx = fly.lookAt.x - state.pos.x;
-      const vz = fly.lookAt.z - state.pos.z;
-      const vy = fly.lookAt.y - state.pos.y;
-      state.yaw = Math.atan2(-vx, -vz);
-      state.charYaw = state.yaw;
-      state.pitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -0.55, 0.35);
+      // Rule-of-thirds cinematic drone/chase offset: sign stays 100% clear in center-left frame!
+      if (fly.signPos && fly.signFwd) {
+        const signRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), fly.signFwd).normalize();
+        const vd = fly.viewDist || 56;
+        const jetPos = fly.signPos.clone()
+          .addScaledVector(fly.signFwd, Math.max(vd - 12.0, 28.0))
+          .addScaledVector(signRight, 16.5)
+          .add(new THREE.Vector3(0, 5.8, 0));
+        jetPos.y = Math.max(20, jetPos.y);
+        state.pos.copy(jetPos);
+        const target = fly.signPos.clone().addScaledVector(signRight, 2.5);
+        const vx = target.x - state.pos.x;
+        const vz = target.z - state.pos.z;
+        const vy = target.y - state.pos.y;
+        state.yaw = Math.atan2(-vx, -vz);
+        state.charYaw = state.yaw + 0.24;
+        state.pitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -0.45, 0.30);
+      } else {
+        const dxL = fly.camPos.x - fly.lookAt.x;
+        const dzL = fly.camPos.z - fly.lookAt.z;
+        const lenL = Math.hypot(dxL, dzL) || 1;
+        const sideX = -dzL / lenL, sideZ = dxL / lenL;
+        state.pos.set(fly.camPos.x + sideX * 14.0, Math.max(24, fly.camPos.y + 7.5), fly.camPos.z + sideZ * 14.0);
+        const vx = fly.lookAt.x - state.pos.x;
+        const vz = fly.lookAt.z - state.pos.z;
+        const vy = fly.lookAt.y - state.pos.y;
+        state.yaw = Math.atan2(-vx, -vz);
+        state.charYaw = state.yaw + 0.18;
+        state.pitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -0.55, 0.35);
+      }
       state.planeThrottle = 0;
+      state.planeSpeed = 0;
       state.velY = 0;
       snapCamNextFrame = true;
     }
@@ -2326,7 +3131,12 @@
     const btnCam = document.getElementById('btn-cam');
     function toggleCameraMode() {
       state.firstPerson = !state.firstPerson;
-      player.root.visible = !state.firstPerson;
+      if (state.planeMode) {
+        plane.root.visible = !state.firstPerson;
+        player.root.visible = false;
+      } else {
+        player.root.visible = !state.firstPerson;
+      }
       btnCam.textContent = state.firstPerson ? '1st Person' : '3rd Person';
       btnCam.blur();
     }
@@ -2359,6 +3169,7 @@
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
       composer.setSize(window.innerWidth, window.innerHeight);
+      syncHudBottomOffsets();
     });
 
     // Main animation loop
@@ -2965,6 +3776,7 @@
               // IMPORTANT: Never set vertexColors:true on InstancedMesh unless geometry has 'color' attr!
               const trunkMat = new THREE.MeshStandardMaterial({ color: curKey === 'night' ? 0x2f2822 : 0x5c4b3c, roughness: 0.92, metalness: 0.0 });
               const canopyMat = new THREE.MeshStandardMaterial({ color: parkTint, roughness: 0.86, metalness: 0.0 });
+              attachFoliageWindShader(canopyMat, true);
               envScatterRefs.trunkMat = trunkMat;
               envScatterRefs.canopyMat = canopyMat;
 
@@ -3232,6 +4044,16 @@
                 const lookLocal = new THREE.Vector3(lm.dx, Math.max(8, lm.height_m * 0.58), lm.dz).applyMatrix4(gisRoot.matrixWorld);
                 const [ox, oy, oz] = lm.fly_offset_m || [140, 72, 140];
                 const camLocal = new THREE.Vector3(lm.dx + ox, oy, lm.dz + oz).applyMatrix4(gisRoot.matrixWorld);
+                const isMetroLm = lm.category === 'transit_station';
+                const yawR = THREE.MathUtils.degToRad(lm.sign_yaw_deg || 0);
+                const signPosLocal = new THREE.Vector3(
+                  lm.dx + Math.sin(yawR) * (isMetroLm ? 7.2 : 0.35),
+                  (Number.isFinite(lm.sign_base_y) ? lm.sign_base_y : (isMetroLm ? 10.6 : lm.height_m + 0.6)) + (lm.sign_height_m || 2.8) * 0.5,
+                  lm.dz + Math.cos(yawR) * (isMetroLm ? 7.2 : 0.35)
+                ).applyMatrix4(gisRoot.matrixWorld);
+                const signFwdWorld = new THREE.Vector3(Math.sin(yawR), 0, Math.cos(yawR))
+                  .applyQuaternion(gisRoot.quaternion).normalize();
+                const viewDist = isMetroLm ? Math.max((lm.sign_width_m || 14.5) * 3.1, 48) : Math.max(Math.max(fx, fz) * 1.9, 108);
                 const info = {
                   title: lm.name,
                   sub: `${catLabels[lm.category] || 'Landmark'} · ${lm.tile_id}`,
@@ -3244,7 +4066,7 @@
                   secLabel: 'Source & Coordinates',
                   tenants: [lm.tile_id, lm.height_source, lm.show_sign ? 'Text-Only Architectural Sign' : 'Map Marker', `${lm.lat.toFixed(5)}, ${lm.lon.toFixed(5)}`],
                   note: lmJson.attribution || 'ODbL 1.0: OpenStreetMap · Overture Maps · Google Open Buildings 2.5D (2023)',
-                  fly: { camPos: camLocal, lookAt: lookLocal },
+                  fly: { camPos: camLocal, lookAt: lookLocal, signPos: lm.show_sign ? signPosLocal : null, signFwd: signFwdWorld, viewDist },
                 };
                 gisLandmarkProxies.push({ id: lm.id, worldBox, info });
                 if (lmMenu) {
@@ -3276,6 +4098,108 @@
               console.warn('[GIS] Landmarks load skipped:', err);
             }
           })();
+
+          // (C2) Flowing 12 km^2 NH-48/MG Road traffic streams + 3 illuminated Rapid Metro light-trains (+3 InstancedMesh calls!)
+          (async () => {
+            try {
+              const tp = await fetch(`${TILE_BASE}traffic_paths.json`).then((r) => r.json());
+              const parsePoly = (flat) => {
+                const pts = [];
+                let cum = [0];
+                for (let i = 0; i < flat.length; i += 2) {
+                  pts.push([flat[i], flat[i + 1]]);
+                  if (i >= 2) cum.push(cum[cum.length - 1] + Math.hypot(flat[i] - flat[i - 2], flat[i + 1] - flat[i - 1]));
+                }
+                return { pts, cum, total: cum[cum.length - 1] };
+              };
+              const curK = timeOrder[timeIdx];
+              const hCars = [];
+              const addRoadCars = (segs, count, speedMin, speedMax, laneOff) => {
+                const polys = (segs || []).map((s) => ({ ...parsePoly(s.p), elev: s.e || 0 })).filter((p) => p.total > 80);
+                if (!polys.length) return;
+                const totLen = polys.reduce((a, b) => a + b.total, 0);
+                for (let i = 0; i < count; i++) {
+                  let r = (i / count) * totLen;
+                  let chosen = polys[0];
+                  for (const pl of polys) { if (r <= pl.total) { chosen = pl; break; } r -= pl.total; }
+                  const dir = i % 2 === 0 ? 1 : -1;
+                  hCars.push({ poly: chosen, d: r, dir, speed: speedMin + (i % 7) / 6 * (speedMax - speedMin), laneOff: dir * laneOff, y: chosen.elev ? 6.95 : 0.78 });
+                }
+              };
+              addRoadCars(tp.nh48, 175, 22, 28, 3.6);
+              addRoadCars(tp.arterials, 145, 12, 17, 2.8);
+              livingState.distCars = hCars;
+
+              if (hCars.length > 0) {
+                const trailTex = makeTaperedTrailTex();
+                const mkRibbonGeo = () => {
+                  const p1 = new THREE.PlaneGeometry(1.0, 1.0); p1.rotateY(-Math.PI / 2); p1.rotateX(-Math.PI / 2);
+                  const p2 = new THREE.PlaneGeometry(1.0, 0.55); p2.rotateY(-Math.PI / 2);
+                  const g = new THREE.BufferGeometry();
+                  g.setAttribute('position', new THREE.Float32BufferAttribute([...p1.attributes.position.array, ...p2.attributes.position.array], 3));
+                  g.setAttribute('uv', new THREE.Float32BufferAttribute([...p1.attributes.uv.array, ...p2.attributes.uv.array], 2));
+                  g.setIndex([...Array.from(p1.index.array), ...Array.from(p2.index.array).map((v) => v + 4)]);
+                  p1.dispose(); p2.dispose();
+                  return g;
+                };
+                const hg = mkRibbonGeo();
+                const tg = mkRibbonGeo();
+                const hm = new THREE.MeshBasicMaterial({ map: trailTex, color: curK === 'day' ? 0x3a404a : 0xfff1cf, transparent: true, opacity: curK === 'day' ? 0.92 : 0.95, blending: curK === 'day' ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: curK === 'day' });
+                const tm = new THREE.MeshBasicMaterial({ map: trailTex, color: 0xff2214, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+                const hMesh = new THREE.InstancedMesh(hg, hm, hCars.length);
+                const tMesh = new THREE.InstancedMesh(tg, tm, hCars.length);
+                tMesh.visible = curK !== 'day' && curK !== 'morning';
+                hMesh.frustumCulled = false; tMesh.frustumCulled = false;
+                livingState.distHeadMat = hm; livingState.distHeadMesh = hMesh; livingState.distTailMesh = tMesh;
+                gisRoot.add(hMesh); gisRoot.add(tMesh);
+              }
+
+              const mPolys = (tp.metro || []).map((s) => parsePoly(s.p)).filter((p) => p.total > 260);
+              const stations = tp.stations || [];
+              if (mPolys.length > 0) {
+                const trains = [];
+                for (let ti = 0; ti < 3; ti++) {
+                  const pl = mPolys[ti % mPolys.length];
+                  trains.push({ poly: pl, d: (ti * pl.total / 3) % pl.total, dir: ti % 2 === 0 ? 1 : -1, speed: 14, vel: 14, dwell: 0, lastStIdx: -1, stations });
+                }
+                livingState.distTrains = trains;
+                const liv = makeRapidMetroLiveryAtlas();
+                const cg = new THREE.BoxGeometry(2.8, 3.4, 14.0);
+                remapBoxGeoToAtlas(cg);
+                const cm = new THREE.MeshStandardMaterial({
+                  map: liv.map, emissiveMap: liv.emap, emissive: new THREE.Color(0xffffff),
+                  emissiveIntensity: curK === 'day' ? 0.08 : (curK === 'morning' ? 0.35 : (curK === 'sunset' ? 1.05 : 1.45)),
+                  metalness: 0.45, roughness: 0.36,
+                });
+                const dtm = new THREE.InstancedMesh(cg, cm, trains.length * 3);
+                dtm.frustumCulled = false;
+                livingState.distTrainMesh = dtm;
+                livingState.distTrainMat = cm;
+                gisRoot.add(dtm);
+
+                // Tiny front headlamp + rear crimson taillight quads (6 quads total -> +1 bloom call!)
+                const lg = new THREE.PlaneGeometry(2.2, 2.2);
+                const lm = new THREE.MeshBasicMaterial({
+                  map: makeSoftDotTex('rgba(255,255,255,1.0)', 'rgba(255,220,160,0.55)'),
+                  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+                });
+                const lampMesh = new THREE.InstancedMesh(lg, lm, trains.length * 2);
+                const lc = new THREE.Color();
+                for (let ti = 0; ti < trains.length; ti++) {
+                  lc.setHex(0xfff2d6); lampMesh.setColorAt(ti * 2, lc);
+                  lc.setHex(0xff281e); lampMesh.setColorAt(ti * 2 + 1, lc);
+                }
+                if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true;
+                lampMesh.visible = curK !== 'day';
+                lampMesh.frustumCulled = false;
+                livingState.distTrainLampMesh = lampMesh;
+                gisRoot.add(lampMesh);
+              }
+              console.info(`[GIS] Traffic streams ready: cars=${hCars.length} metro_trains=${livingState.distTrains.length}`);
+            } catch (err) {
+              console.warn('[GIS] Traffic paths skipped:', err);
+            }
+          })();
         } catch (err) {
           console.error('[GIS] Tileset streamer init error:', err);
         }
@@ -3294,6 +4218,7 @@
         'position:fixed;right:12px;bottom:94px;z-index:20;pointer-events:none;font:600 11px/1.4 ui-monospace,monospace;' +
         'color:#e2e8f0;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.4);border-radius:8px;padding:6px 10px;';
       document.body.appendChild(debugHud);
+      requestAnimationFrame(syncHudBottomOffsets);
     }
     if (ENABLE_DEBUG || ENABLE_GIS) {
       window.__TSC_DEBUG__ = {
@@ -3378,13 +4303,27 @@
         plane.model.rotation.order = 'YXZ';
         plane.model.rotation.set(state.planePitch, 0, state.planeBank);
 
-        // Twin jet cone pulse + wingtip beacons
+      // Twin jet cone pulse + wingtip beacons + vapor contrails when flying fast!
         const speedK = THREE.MathUtils.clamp((state.planeSpeed / Math.max(8, baseCruise) - 1.1) / 0.75, 0, 1);
         const pulse = 0.85 + Math.sin(clock.elapsedTime * 28) * 0.18 + speedK * 0.7;
         plane.jets.forEach((j) => { j.scale.set(1, pulse, 1); });
         const blink = Math.sin(clock.elapsedTime * 6) > 0.2;
         plane.lTip.visible = blink;
         plane.rTip.visible = blink;
+        livingState.contrailTimer -= dt;
+        if (!holdingStop && state.planeSpeed > 18 && livingState.contrailTimer <= 0) {
+          livingState.contrailTimer = 0.045;
+          const rx = Math.cos(state.charYaw), rz = -Math.sin(state.charYaw);
+          [-2.9, 2.9].forEach((ws) => {
+            const tp = trailPool[livingState.contrailIdx % TRAIL_COUNT];
+            livingState.contrailIdx++;
+            tp.x = state.pos.x + rx * ws - fx * 0.8;
+            tp.y = state.pos.y + 0.15 + Math.sin(state.planeBank) * (ws * 0.8);
+            tp.z = state.pos.z + rz * ws - fz * 0.8;
+            tp.yaw = state.charYaw; tp.age = 0; tp.life = 0.65 + speedK * 0.45;
+            tp.w = 0.42 + speedK * 0.55;
+          });
+        }
 
         // Dynamic FOV kick & faint boost shake
         const targetFov = 62 + 12 * speedK;
@@ -3441,19 +4380,45 @@
           }
         }
 
-        // Gravity & plaza step-up
+        // Gravity & plaza step-up + landing squash / dust puffs / footstep audio!
+        const wasOnGround = state.onGround;
+        const prevVy = state.velY;
         state.velY -= 21.0 * dt;
         state.pos.y += state.velY * dt;
         const groundY = getGroundHeight(state.pos.x, state.pos.z);
         if (state.pos.y <= groundY) {
-          state.pos.y = groundY;
+          if (!wasOnGround && prevVy < -3.5) {
+            const hitK = Math.min(1.0, Math.abs(prevVy) / 11.0);
+            livingState.squashY = 1.0 - 0.14 * hitK;
+            livingState.camDipY = -0.18 * hitK;
+            spawnDustBurst(state.pos.x, groundY, state.pos.z, 5, 0.9 + hitK * 0.5);
+            playLandingThud(hitK);
+          }
+          state.pos.y += (groundY - state.pos.y) * (1 - Math.exp(-18 * dt));
+          if (Math.abs(state.pos.y - groundY) < 0.01) state.pos.y = groundY;
           state.velY = 0;
           state.onGround = true;
+        } else if (wasOnGround && state.velY > 3.0) {
+          spawnDustBurst(state.pos.x, groundY, state.pos.z, 3, 0.65);
         }
+        if (moving && state.onGround) {
+          playFootstep(running);
+          if (running) {
+            livingState.sprintDustTimer -= dt;
+            if (livingState.sprintDustTimer <= 0) {
+              livingState.sprintDustTimer = 0.26;
+              spawnDustBurst(state.pos.x, state.pos.y, state.pos.z, 2, 0.45);
+            }
+          }
+        }
+        // Damped spring recovery for landing squash & camera dip
+        livingState.squashY += (1.0 - livingState.squashY) * (1 - Math.exp(-14 * dt));
+        livingState.camDipY += (0.0 - livingState.camDipY) * (1 - Math.exp(-12 * dt));
 
         // Animate character limbs & subtle bob
         player.root.position.copy(state.pos);
         player.root.rotation.y = state.charYaw;
+        player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
         if (moving && state.onGround) {
           const swing = Math.sin(state.walkPhase) * (running ? 0.85 : 0.55);
           player.legL.rotation.x = swing;
@@ -3472,7 +4437,7 @@
 
         // Position camera (3rd-person orbit or 1st-person eye-level)
         if (state.firstPerson) {
-          camera.position.set(state.pos.x, state.pos.y + 1.66, state.pos.z);
+          camera.position.set(state.pos.x, state.pos.y + 1.66 + livingState.camDipY, state.pos.z);
           const lookAtPt = new THREE.Vector3(
             camera.position.x - Math.sin(state.yaw) * Math.cos(state.pitch) * 10,
             camera.position.y + Math.sin(state.pitch) * 10,
@@ -3480,7 +4445,7 @@
           );
           camera.lookAt(lookAtPt);
         } else {
-          const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9, state.pos.z);
+          const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9 + livingState.camDipY, state.pos.z);
           // Pull 3rd-person camera smoothly closer if a building wall sits behind the player!
           let targetDist = state.camDist;
           const sinY = Math.sin(state.yaw), cosY = Math.cos(state.yaw), cosP = Math.cos(state.pitch);
@@ -3551,31 +4516,187 @@
       bannerTex.offset.x = (clock.elapsedTime * 0.14) % 1;
       if (blimp.position.x > 165) blimp.position.x = -165;
 
-      // Animate strolling CyberHub pedestrians + natural arm swing (respects phone call/text poses!)
-      for (const n of npcs) {
-        n.t += n.dir * n.speed * dt;
-        if (n.t >= 1) { n.t = 1; n.dir = -1; }
-        else if (n.t <= 0) { n.t = 0; n.dir = 1; }
-        const nx = THREE.MathUtils.lerp(n.path.ax, n.path.bx, n.t);
-        const nz = THREE.MathUtils.lerp(n.path.az, n.path.bz, n.t);
-        n.g.position.set(nx, n.path.y, nz);
-        const dx = (n.path.bx - n.path.ax) * n.dir;
-        const dz = (n.path.bz - n.path.az) * n.dir;
-        n.g.rotation.y = Math.atan2(-dx, -dz);
-        const sw = Math.sin(clock.elapsedTime * 7.5 + n.phase) * 0.45;
+      livingState.uTime.value = clock.elapsedTime;
+
+      // (B1) Alive CyberHub pedestrians: steering avoidance, player proximity glance/wave/sidestep & articulated gait!
+      const nowT = clock.elapsedTime;
+      for (let ni = 0; ni < npcs.length; ni++) {
+        const n = npcs[ni];
+        n.waveCooldown = Math.max(0, n.waveCooldown - dt);
+        if (n.waveTimer > 0) n.waveTimer = Math.max(0, n.waveTimer - dt);
+
+        const targetX = n.dir > 0 ? n.path.bx : n.path.ax;
+        const targetZ = n.dir > 0 ? n.path.bz : n.path.az;
+        let dxT = targetX - n.hx, dzT = targetZ - n.hz;
+        const dGoal = Math.hypot(dxT, dzT);
+        if (dGoal < 0.75) { n.dir *= -1; }
+        let vx = dGoal > 0.01 ? dxT / dGoal : 0;
+        let vz = dGoal > 0.01 ? dzT / dGoal : 0;
+
+        // Soft steering repulsion from umbrella café tables
+        for (const tc of tableColliders) {
+          const rx = n.hx - tc.x, rz = n.hz - tc.z;
+          const rd = Math.hypot(rx, rz);
+          const clear = tc.r + 0.85;
+          if (rd > 0.01 && rd < clear) {
+            const push = (clear - rd) / clear * 2.2;
+            vx += (rx / rd) * push; vz += (rz / rd) * push;
+          }
+        }
+        // Player personal-space sidestep & friendly wave reaction!
+        let distP = 999;
+        if (!state.planeMode) {
+          const px = n.hx - state.pos.x, pz = n.hz - state.pos.z;
+          distP = Math.hypot(px, pz);
+          if (distP > 0.01 && distP < 2.2) {
+            const push = (2.2 - distP) / 2.2 * 2.6;
+            vx += (px / distP) * push + (-pz / distP) * 0.65 * n.sidestepSign;
+            vz += (pz / distP) * push + (px / distP) * 0.65 * n.sidestepSign;
+          }
+          if (distP < 3.2 && n.waveCooldown <= 0 && n.pose === 'walk' && (ni % 3 === 0)) {
+            n.waveTimer = 1.15;
+            n.waveCooldown = 14.0;
+          }
+        }
+        // Anti-clump neighbor separation (1.85m quadratic repulsion + right-hand pass bias!)
+        for (let nj = 0; nj < npcs.length; nj++) {
+          if (ni === nj) continue;
+          const o = npcs[nj];
+          const nx = n.hx - o.hx, nz = n.hz - o.hz;
+          const nd = Math.hypot(nx, nz);
+          if (nd > 0.01 && nd < 1.85) {
+            const kSep = (1.85 - nd) / 1.85;
+            const push = kSep * kSep * 2.4;
+            vx += (nx / nd) * push + (-nz / nd) * 0.25;
+            vz += (nz / nd) * push + (nx / nd) * 0.25;
+          }
+        }
+        const vLen = Math.hypot(vx, vz) || 1;
+        const speedMul = n.waveTimer > 0 ? 0.15 : 1.0;
+        n.hx += (vx / vLen) * n.speedM * speedMul * dt;
+        n.hz += (vz / vLen) * n.speedM * speedMul * dt;
+        // Clamp softly near promenade bounds
+        n.g.position.set(n.hx, n.path.y, n.hz);
+
+        let wantYaw = Math.atan2(-vx, -vz);
+        if (!state.planeMode && distP < 4.8 && n.waveTimer > 0) {
+          wantYaw = Math.atan2(-(state.pos.x - n.hx), -(state.pos.z - n.hz));
+        }
+        const yawDelta = Math.atan2(Math.sin(wantYaw - n.curYaw), Math.cos(wantYaw - n.curYaw));
+        n.curYaw += yawDelta * (1 - Math.exp(-5.0 * dt));
+        n.g.rotation.y = n.curYaw;
+
+        const stride = nowT * 7.2 + n.phase;
+        const sw = Math.sin(stride) * (n.waveTimer > 0 ? 0.1 : 0.48);
         n.legL.rotation.x = sw;
         n.legR.rotation.x = -sw;
-        if (n.pose === 'walk') {
-          n.armL.rotation.x = -sw * 0.7;
-          n.armR.rotation.x = sw * 0.7;
+        n.g.position.y = n.path.y + Math.abs(Math.sin(stride)) * 0.055 * speedMul;
+        n.g.rotation.z = Math.sin(stride) * 0.035 * speedMul;
+        if (n.waveTimer > 0) {
+          n.armR.rotation.x = 2.65;
+          n.armR.rotation.z = -0.35 + Math.sin(nowT * 13.0) * 0.35;
+          n.armL.rotation.x = 0.0;
+        } else if (n.pose === 'walk') {
+          n.armR.rotation.z = 0;
+          n.armL.rotation.x = -sw * 0.72;
+          n.armR.rotation.x = sw * 0.72;
         }
       }
       // Natural forward eating motion for seated café guests!
       for (const d of diners) {
         if (d.pose === 'eat') {
-          d.armR.rotation.x = 1.18 + Math.sin(clock.elapsedTime * 2.1 + d.phase) * 0.32;
+          d.armR.rotation.x = 1.18 + Math.sin(nowT * 2.1 + d.phase) * 0.32;
         }
       }
+
+      // (B2) Update 24 living birds: startled CyberHub plaza pigeons + soaring urban birds!
+      for (let i = 0; i < BIRD_COUNT; i++) {
+        const b = birds[i];
+        let flapFreq = 1.0, flapAmp = 0.0;
+        if (b.isPigeon) {
+          const dp = state.planeMode ? 99 : Math.hypot(b.x - state.pos.x, b.z - state.pos.z);
+          if (dp < 3.8 && b.scared <= 0.1) b.scared = 10.0 + Math.random() * 4.0;
+          if (b.scared > 0) {
+            b.scared -= dt;
+            const ang = nowT * 1.45 + b.phase;
+            const tx = 11 + Math.cos(ang) * b.orbitR;
+            const tz = 1.5 + Math.sin(ang) * b.orbitR;
+            const ty = b.scared > 2.2 ? (7.5 + Math.sin(ang * 2) * 2.5) : b.baseY;
+            const dx = tx - b.x, dz = tz - b.z;
+            b.x += dx * dt * 1.8; b.z += dz * dt * 1.8; b.y += (ty - b.y) * dt * 2.4;
+            b.yaw = Math.atan2(-dx, -dz);
+            flapFreq = 18.0; flapAmp = 0.32;
+          } else {
+            // Calm strut & occasional head-peck dip cleanly on top of plaza pavers (avoiding umbrella tables!)
+            const ang = nowT * 0.24 + b.phase;
+            let tx = b.homeX + Math.sin(ang) * 0.85;
+            let tz = b.homeZ + Math.cos(ang * 1.3) * 0.85;
+            for (const tc of tableColliders) {
+              const rx = tx - tc.x, rz = tz - tc.z;
+              const rd = Math.hypot(rx, rz);
+              if (rd > 0.001 && rd < tc.r + 0.85) {
+                tx = tc.x + (rx / rd) * (tc.r + 0.85);
+                tz = tc.z + (rz / rd) * (tc.r + 0.85);
+              }
+            }
+            b.yaw = Math.atan2(-(tx - b.x), -(tz - b.z));
+            b.x = tx; b.z = tz; b.y = b.baseY + Math.max(0, Math.sin(nowT * 5 + b.phase)) * 0.035;
+            b.peck = Math.max(0, Math.sin(nowT * 4.2 + b.phase * 1.7)) > 0.72 ? 0.32 : 0.0;
+            flapFreq = 2.0; flapAmp = 0.015;
+          }
+        } else {
+          const ang = nowT * b.orbitSpeed + b.phase;
+          const nx = b.homeX + Math.cos(ang) * b.orbitR;
+          const nz = b.homeZ + Math.sin(ang) * (b.orbitR * 0.65);
+          b.yaw = Math.atan2(-(nx - b.x), -(nz - b.z));
+          b.x = nx; b.z = nz; b.y = b.baseY + Math.sin(ang * 2.2) * 2.2;
+          b.peck = 0;
+          const gliding = Math.sin(nowT * 0.55 + b.phase) > 0.2;
+          flapFreq = gliding ? 1.5 : 5.5; flapAmp = gliding ? 0.03 : 0.22;
+        }
+        birdWingData[i * 2] = flapFreq;
+        birdWingData[i * 2 + 1] = flapAmp;
+        birdDummy.position.set(b.x, b.y, b.z);
+        birdDummy.rotation.set(b.peck || 0, b.yaw, 0);
+        birdDummy.scale.setScalar(b.isPigeon ? 1.25 : 1.55);
+        birdDummy.updateMatrix();
+        birdMesh.setMatrixAt(i, birdDummy.matrix);
+      }
+      birdMesh.instanceMatrix.needsUpdate = true;
+      birdGeo.attributes.aWing.needsUpdate = true;
+
+      // (D2) Update pooled dust puffs & wingtip contrails
+      for (let i = 0; i < DUST_COUNT; i++) {
+        const p = dustPool[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          fxDummy.position.set(0, -999, 0); fxDummy.scale.setScalar(0.001);
+        } else {
+          const k = p.age / p.life;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          fxDummy.position.set(p.x, p.y, p.z);
+          fxDummy.rotation.set(0, state.yaw, 0);
+          fxDummy.scale.setScalar(p.scale * (0.6 + k * 1.4) * (1 - k * 0.7));
+        }
+        fxDummy.updateMatrix();
+        dustPuffMesh.setMatrixAt(i, fxDummy.matrix);
+      }
+      dustPuffMesh.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < TRAIL_COUNT; i++) {
+        const p = trailPool[i];
+        p.age += dt;
+        if (p.age >= p.life || state.planeSpeed < 16) {
+          fxDummy.position.set(0, -999, 0); fxDummy.scale.setScalar(0.001);
+        } else {
+          const k = p.age / p.life;
+          fxDummy.position.set(p.x, p.y, p.z);
+          fxDummy.rotation.set(0, p.yaw, 0);
+          fxDummy.scale.set(p.w * (1 - k * 0.85), 1, 0.85 + k * 0.35);
+        }
+        fxDummy.updateMatrix();
+        trailMesh.setMatrixAt(i, fxDummy.matrix);
+      }
+      trailMesh.instanceMatrix.needsUpdate = true;
 
       // Animate feathery drifting clouds & monsoon rain!
       cloudGroup.children.forEach((cl) => {
@@ -3602,21 +4723,55 @@
         rainMat.opacity = camera.position.y > 30 ? 0.68 : 0.48;
       }
 
-      // Animate Rapid Metro train gliding seamlessly across the viaduct!
-      metroOffset = (metroOffset + dt * 14) % 240;
-      metroGroup.position.x = -80 + metroOffset;
+      // (C3) Hero Rapid Metro kinematic station stop/dwell at Station_Concourse + chime + pass-by camera micro-rumble!
+      const stopPos = 104.0;
+      if (livingState.metroDwell > 0) {
+        livingState.metroDwell -= dt;
+        livingState.metroVel *= Math.exp(-10 * dt);
+        if (livingState.metroDwell <= 0) { livingState.metroChimed = false; livingState.metroPos += 2.0; }
+      } else {
+        const distToStop = stopPos - livingState.metroPos;
+        if (distToStop > 0 && distToStop < 32.0) {
+          livingState.metroVel = Math.max(0.8, 14.0 * Math.sqrt(distToStop / 32.0));
+          if (distToStop < 1.2) {
+            livingState.metroVel = 0;
+            livingState.metroDwell = 4.5;
+            if (!livingState.metroChimed) {
+              livingState.metroChimed = true;
+              const dPlayer = Math.hypot(state.pos.x - (-80 + livingState.metroPos), state.pos.z - 45.2);
+              playMetroChime(dPlayer);
+            }
+          }
+        } else {
+          livingState.metroVel += (14.0 - livingState.metroVel) * (1 - Math.exp(-1.8 * dt));
+        }
+        livingState.metroPos = (livingState.metroPos + livingState.metroVel * dt) % 240;
+      }
+      metroGroup.position.x = -80 + livingState.metroPos;
+      const metroDistP = Math.hypot(state.pos.x - metroGroup.position.x, state.pos.z - 45.2, state.pos.y - 10);
+      if (metroDistP < 38 && livingState.metroVel > 2) {
+        const kR = Math.pow(1 - metroDistP / 38, 2) * (livingState.metroVel / 14);
+        camera.position.y += Math.sin(nowT * 46) * 0.038 * kR;
+      }
 
-      // Smart NH-48 Traffic AI: detect pedestrian (player!) AND cars ahead, brake smoothly to full stop!
+      // Smart NH-48 Traffic AI + wheel spin + headlight cones + amber front/rear hazards + contact shadows + dynamic spill light!
+      let closestCarDist = 18.0;
+      let closestCarX = 0, closestCarZ = 0;
+      const hazOn = Math.floor(nowT * 4.2) % 2 === 0;
+      const curThemeKey = timeOrder[timeIdx];
+      const darkTime = curThemeKey !== 'day' && curThemeKey !== 'morning';
       for (let i = 0; i < carGroups.length; i++) {
         const c = carGroups[i];
         const carX = c.homeX + c.group.position.x;
         let shouldStop = false;
+        let blockedByPlayer = false;
 
         // 1. Stop smoothly if walking player steps in front of the car in this lane
         if (!state.planeMode && state.pos.y < 2.2 && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 1.35)) {
           const distAhead = (state.pos.x - carX) * c.dir;
           if (distAhead > -0.8 && distAhead < c.halfLen + 9.5) {
             shouldStop = true;
+            blockedByPlayer = true;
           }
           // Soft physical bumper block so player cannot pass through stopped car
           if (Math.abs(state.pos.x - carX) < (c.halfLen + 0.65) && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 0.55)) {
@@ -3639,18 +4794,202 @@
         const targetCarSpeed = shouldStop ? 0 : c.baseSpeed;
         const ease = shouldStop ? 7.5 : 3.2;
         c.speed += (targetCarSpeed - c.speed) * (1 - Math.exp(-ease * dt));
-        // Realistic brake-light glow when stopping for pedestrians or traffic!
+        c.blockedByPlayer = blockedByPlayer;
+        c.hornCooldown = Math.max(0, c.hornCooldown - dt);
+        if (blockedByPlayer && c.speed < 0.8) {
+          c.blockedTimer += dt;
+          if (c.blockedTimer >= 0.55 && c.hornCooldown <= 0) {
+            playCarHorn(Math.hypot(state.pos.x - carX, state.pos.z - c.laneZ));
+            c.hornCooldown = 4.5;
+          }
+        } else {
+          c.blockedTimer = 0;
+        }
+        // Realistic running-light floor in dark themes + steady crimson brake lights whenever stopping
+        if (c.headMeshes) {
+          c.headMeshes.forEach((hm) => {
+            if (hm.material && 'emissiveIntensity' in hm.material) {
+              hm.material.emissiveIntensity = darkTime ? 1.9 : 0.8;
+            }
+          });
+        }
         if (c.tailMeshes) {
           c.tailMeshes.forEach((tm) => {
             if (tm.material && 'emissiveIntensity' in tm.material) {
-              tm.material.emissiveIntensity = shouldStop ? 3.2 : 1.0;
+              tm.material.emissiveIntensity = shouldStop ? 3.2 : (darkTime ? 1.85 : 0.7);
             }
           });
+        }
+        // Exact axle spin: Blender rotated Car_N_Wheel +90 deg X so cylinder axle is local Y (zero sideways tilt!)
+        if (c.wheelMeshes) {
+          const dDist = c.dir * c.speed * dt;
+          for (const wm of c.wheelMeshes) {
+            wm.mesh.rotateY(-dDist / wm.radius);
+          }
         }
         c.group.position.x += c.dir * c.speed * dt;
         const worldX = c.homeX + c.group.position.x;
         if (c.dir > 0 && worldX > 135) c.group.position.x -= 270;
         if (c.dir < 0 && worldX < -135) c.group.position.x += 270;
+
+        const curCarX = c.homeX + c.group.position.x;
+        // Track closest car bumper for reused dynamic headlight spill light on player & curb
+        if (!state.planeMode && darkTime) {
+          const bX = curCarX + c.dir * (c.halfLen + 0.8);
+          const dp = Math.hypot(state.pos.x - bX, state.pos.z - c.laneZ);
+          if (dp < closestCarDist) { closestCarDist = dp; closestCarX = bX; closestCarZ = c.laneZ; }
+        }
+        if (livingState.carConeMesh && livingState.carConeMesh.visible) {
+          const cx = curCarX + c.dir * (c.halfLen + 5.2);
+          fxDummy.position.set(cx, 0.14, c.laneZ);
+          fxDummy.rotation.set(0, c.dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+          fxDummy.scale.set(1, 1, 1);
+          fxDummy.updateMatrix();
+          livingState.carConeMesh.setMatrixAt(i, fxDummy.matrix);
+        }
+        if (livingState.carShadowMesh) {
+          fxDummy.position.set(curCarX, 0.045, c.laneZ);
+          fxDummy.rotation.set(0, 0, 0);
+          fxDummy.scale.set(c.halfLen * 2.24, 1, c.halfWid * 2.48);
+          fxDummy.updateMatrix();
+          livingState.carShadowMesh.setMatrixAt(i, fxDummy.matrix);
+        }
+        if (livingState.carHazardMesh) {
+          const showHaz = c.blockedByPlayer && c.blockedTimer >= 0.9 && hazOn;
+          const corners = [
+            [curCarX + c.halfLen * 0.96, 0.72, c.laneZ - c.halfWid * 0.88],
+            [curCarX + c.halfLen * 0.96, 0.72, c.laneZ + c.halfWid * 0.88],
+            [curCarX - c.halfLen * 0.96, 0.72, c.laneZ - c.halfWid * 0.88],
+            [curCarX - c.halfLen * 0.96, 0.72, c.laneZ + c.halfWid * 0.88],
+          ];
+          corners.forEach((cn, ci) => {
+            if (showHaz) {
+              fxDummy.position.set(cn[0], cn[1], cn[2]);
+              fxDummy.rotation.set(0, c.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+              fxDummy.scale.setScalar(1.25);
+            } else {
+              fxDummy.position.set(0, -999, 0);
+              fxDummy.scale.setScalar(0.001);
+            }
+            fxDummy.updateMatrix();
+            livingState.carHazardMesh.setMatrixAt(i * 4 + ci, fxDummy.matrix);
+          });
+        }
+      }
+      if (livingState.carConeMesh && livingState.carConeMesh.visible) livingState.carConeMesh.instanceMatrix.needsUpdate = true;
+      if (livingState.carShadowMesh) livingState.carShadowMesh.instanceMatrix.needsUpdate = true;
+      if (livingState.carHazardMesh) livingState.carHazardMesh.instanceMatrix.needsUpdate = true;
+      if (!state.planeMode && darkTime && closestCarDist < 18.0) {
+        dynHeadlight.position.set(closestCarX, 1.3, closestCarZ);
+        dynHeadlight.intensity = 14.0 * Math.pow(1 - closestCarDist / 18.0, 1.4);
+      } else {
+        dynHeadlight.intensity = 0;
+      }
+
+      // Gentle breathing warmth on CyberHub café string lights
+      if (livingState.stringBulbMats.length > 0 && curThemeKey !== 'day') {
+        const baseE = TIME_MODES[curThemeKey].stripEmit;
+        for (const sb of livingState.stringBulbMats) {
+          sb.mat.emissiveIntensity = baseE * (0.90 + 0.11 * Math.sin(nowT * 1.8 + sb.phase));
+        }
+      }
+
+      // (C2) Animate flowing 12 km^2 NH-48 / MG Road traffic streams & 3 illuminated Rapid Metro trains!
+      const samplePolyAt = (pl, d) => {
+        const s = ((d % pl.total) + pl.total) % pl.total;
+        let lo = 0, hi = pl.cum.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (pl.cum[mid] <= s) lo = mid; else hi = mid;
+        }
+        const segLen = Math.max(0.01, pl.cum[hi] - pl.cum[lo]);
+        const t = (s - pl.cum[lo]) / segLen;
+        const [x0, z0] = pl.pts[lo]; const [x1, z1] = pl.pts[hi];
+        const tx = (x1 - x0) / segLen, tz = (z1 - z0) / segLen;
+        return { x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, tx, tz };
+      };
+      if (livingState.distCars.length > 0 && livingState.distHeadMesh) {
+        const hCars = livingState.distCars;
+        const altMul = 1.0 + 0.45 * THREE.MathUtils.clamp((state.pos.y - 40) / 140, 0, 1);
+        const isDayTime = timeOrder[timeIdx] === 'day';
+        for (let i = 0; i < hCars.length; i++) {
+          const dc = hCars[i];
+          dc.d += dc.dir * dc.speed * dt;
+          const sp = samplePolyAt(dc.poly, dc.d);
+          const nx = -sp.tz, nz = sp.tx;
+          const hx = sp.x + nx * dc.laneOff;
+          const hz = sp.z + nz * dc.laneOff;
+          const yaw = Math.atan2(sp.tx * dc.dir, sp.tz * dc.dir);
+          const fast = dc.speed >= 20;
+          const hlLen = isDayTime ? 4.2 : ((fast ? 11.5 : 7.5) * altMul);
+          fxDummy.position.set(hx, dc.y - 0.12, hz);
+          fxDummy.rotation.set(0, yaw, 0);
+          fxDummy.scale.set(isDayTime ? 1.8 : 1.7, 1.0, hlLen);
+          fxDummy.updateMatrix();
+          livingState.distHeadMesh.setMatrixAt(i, fxDummy.matrix);
+          if (livingState.distTailMesh.visible) {
+            const tlLen = (fast ? 15.0 : 9.8) * altMul;
+            fxDummy.position.set(hx - sp.tx * dc.dir * (hlLen * 0.45 + 1.5), dc.y - 0.16, hz - sp.tz * dc.dir * (hlLen * 0.45 + 1.5));
+            fxDummy.scale.set(1.5, 1.0, tlLen);
+            fxDummy.updateMatrix();
+            livingState.distTailMesh.setMatrixAt(i, fxDummy.matrix);
+          }
+        }
+        livingState.distHeadMesh.instanceMatrix.needsUpdate = true;
+        if (livingState.distTailMesh.visible) livingState.distTailMesh.instanceMatrix.needsUpdate = true;
+      }
+      if (livingState.distTrains.length > 0 && livingState.distTrainMesh) {
+        let idx = 0, lIdx = 0;
+        for (const tr of livingState.distTrains) {
+          if (tr.dwell > 0) {
+            tr.dwell -= dt; tr.vel = 0;
+          } else {
+            tr.vel += (tr.speed - tr.vel) * (1 - Math.exp(-2 * dt));
+            tr.d = (tr.d + tr.dir * tr.vel * dt + tr.poly.total) % tr.poly.total;
+            const headP = samplePolyAt(tr.poly, tr.d);
+            tr.stations.forEach((st, si) => {
+              if (si !== tr.lastStIdx && Math.hypot(headP.x - st[0], headP.z - st[1]) < 15) {
+                tr.dwell = 4.5; tr.lastStIdx = si;
+              }
+            });
+          }
+          for (let ci = 0; ci < 3; ci++) {
+            const cp = samplePolyAt(tr.poly, tr.d - tr.dir * ci * 14.6);
+            fxDummy.position.set(cp.x, 11.45, cp.z);
+            fxDummy.rotation.set(0, Math.atan2(cp.tx * tr.dir, cp.tz * tr.dir), 0);
+            fxDummy.scale.set(1, 1, 1);
+            fxDummy.updateMatrix();
+            livingState.distTrainMesh.setMatrixAt(idx++, fxDummy.matrix);
+          }
+          if (livingState.distTrainLampMesh && livingState.distTrainLampMesh.visible) {
+            const hp = samplePolyAt(tr.poly, tr.d + tr.dir * 7.2);
+            const tp = samplePolyAt(tr.poly, tr.d - tr.dir * (2 * 14.6 + 7.2));
+            const hYaw = Math.atan2(hp.tx * tr.dir, hp.tz * tr.dir);
+            fxDummy.position.set(hp.x, 11.0, hp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.3); fxDummy.updateMatrix();
+            livingState.distTrainLampMesh.setMatrixAt(lIdx++, fxDummy.matrix);
+            fxDummy.position.set(tp.x, 11.0, tp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.1); fxDummy.updateMatrix();
+            livingState.distTrainLampMesh.setMatrixAt(lIdx++, fxDummy.matrix);
+          }
+        }
+        livingState.distTrainMesh.instanceMatrix.needsUpdate = true;
+        if (livingState.distTrainLampMesh && livingState.distTrainLampMesh.visible) livingState.distTrainLampMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // (D3) Dynamic Web Audio Ambient & SFX bus modulation
+      if (sfxState.enabled && sfxState.gain && audioCtx && audioCtx.state === 'running') {
+        const at = audioCtx.currentTime;
+        const altK = Math.max(0, 1 - state.pos.y / 140);
+        sfxState.cityGain.gain.setTargetAtTime(0.08 + 0.24 * altK, at, 0.25);
+        const cafeDist = Math.hypot(state.pos.x - 11, state.pos.z - 2);
+        const cafeK = (!state.planeMode && cafeDist < 48) ? Math.pow(1 - cafeDist / 48, 1.4) : 0;
+        sfxState.cafeGain.gain.setTargetAtTime(0.16 * cafeK, at, 0.25);
+        const airSpeed = state.planeMode ? (keys['Space'] ? 0 : state.planeSpeed) : 0;
+        sfxState.windGain.gain.setTargetAtTime(state.planeMode ? Math.min(0.32, 0.04 + airSpeed * 0.005) : (rainDrops.visible ? 0.14 : 0.04), at, 0.18);
+        sfxState.windFilter.frequency.setTargetAtTime(260 + airSpeed * 18, at, 0.18);
+        sfxState.rainGain.gain.setTargetAtTime(rainDrops.visible ? 0.20 : 0.0, at, 0.25);
+        sfxState.metroGain.gain.setTargetAtTime(metroDistP < 48 ? Math.pow(1 - metroDistP / 48, 1.6) * (livingState.metroVel / 14) * 0.30 : 0.0, at, 0.12);
+        sfxState.jetGain.gain.setTargetAtTime(state.planeMode ? Math.min(0.12, 0.02 + airSpeed * 0.0018) : 0.0, at, 0.18);
+        if (sfxState.jetOsc) sfxState.jetOsc.frequency.setTargetAtTime(85 + airSpeed * 2.1, at, 0.15);
       }
 
       // Gentle ICAO Annex 14 ~0.5 Hz pulse on >=45m DGCA crimson aviation beacons
