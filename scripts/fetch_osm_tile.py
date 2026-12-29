@@ -86,12 +86,23 @@ def normalize_tile(raw: dict, name: str, bbox: tuple[float, float, float, float]
                         height = float(str(tags["height"]).replace("m", "").strip())
                     except ValueError:
                         height = None
+                # Follow height fallback order: surveyed OSM height -> levels * 3.2m -> type default
+                height_source = "default"
+                if height is not None:
+                    height_m = height
+                    height_source = "osm:height"
+                elif levels is not None:
+                    height_m = round(levels * 3.2, 2)
+                    height_source = "osm:levels"
+                else:
+                    height_m = 12.0
                 buildings.append({
                     "id": el["id"],
                     "name": tags.get("name"),
                     "kind": tags.get("building"),
                     "levels": levels,
-                    "height_m": height if height is not None else (levels * 3.6 if levels else 12.0),
+                    "height_m": height_m,
+                    "height_source": height_source,
                     "polygon": pts,
                 })
             elif "highway" in tags:
@@ -99,6 +110,8 @@ def normalize_tile(raw: dict, name: str, bbox: tuple[float, float, float, float]
                     "id": el["id"],
                     "name": tags.get("name"),
                     "kind": tags.get("highway"),
+                    "layer": tags.get("layer"),
+                    "bridge": tags.get("bridge"),
                     "points": pts,
                 })
 

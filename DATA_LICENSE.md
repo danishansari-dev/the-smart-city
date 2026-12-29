@@ -1,0 +1,26 @@
+# Data & Asset Licensing (`The Smart City`)
+
+To keep open-source contributions clean and legally safe, **The Smart City** separates licensing across three domains:
+
+## 1. Source Code & Original Hand-Built 3D Assets — **MIT License**
+- Applies to: `index.html`, `scripts/`, `DLF_CyberCity.blend`, `cybercity.glb`, documentation, and original procedural Web Audio synthesis.
+- License: [MIT License](LICENSE).
+
+## 2. Geospatial Building Footprints, Roads & Heights — **ODbL 1.0**
+- Applies to: `data/tiles/*`, `tiles/*`, `data/hero_exclusion_mask.geojson`, `data/world_origin.json`.
+- License: **Open Database License (ODbL 1.0)**. Any redistribution or derived dataset built from these tiles must retain attribution and remain share-alike under ODbL 1.0.
+- Required Attribution:
+  - **Overture Maps Foundation** (ODbL 1.0) — [docs.overturemaps.org](https://docs.overturemaps.org/guides/buildings/)
+  - **OpenStreetMap contributors** (ODbL 1.0) — [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright)
+  - **Google Open Buildings 2.5D Temporal Dataset (2023)** — selected under **ODbL 1.0** from Google's dual CC-BY-4.0 / ODbL-1.0 terms.
+
+## 3. Future Street-Level & Facade Photo Textures — **CC-BY-SA 4.0**
+- Applies to any future photographic facade textures contributed by community members or sourced from [Mapillary](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data).
+- Mandatory contributor hygiene rules:
+  - **Blur faces and vehicle license plates** before committing reference images or derived textures.
+  - **Never trace, scrape, or extract** imagery, footprints, or geometry from Google Street View, Google Earth, or Google 3D Tiles.
+  - Keep CC-BY-SA textures cleanly attributed and share-alike.
+
+## Regulatory & Brand Notice
+- Expansion across Delhi–NCR follows **India's 2021 Geospatial Guidelines** ([Survey of India](https://onlinemaps.surveyofindia.gov.in/GeospatialGuidelines.aspx)): street-view surveys are restricted to Indian entities, drone flights require airspace checks (much of Delhi is restricted), and sensitive/defense zones (e.g., Delhi Cantonment) are flagged `"restricted": true` in tile manifests before generation.
+- Real-world building names and exterior commercial signage are included solely for accurate architectural/editorial representation of public spaces; verified owners may submit corrections via Pull Request or GitHub Issue.

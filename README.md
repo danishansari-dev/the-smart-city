@@ -61,4 +61,7 @@ See [ROADMAP.md](ROADMAP.md) for upcoming milestones and [CONTRIBUTING.md](CONTR
 
 ## License
 
-Released under the [MIT License](LICENSE).
+## Licenses & Attribution
+- **Source Code & Original Hand-Built Assets** (`index.html`, `scripts/`, `DLF_CyberCity.blend`, `cybercity.glb`): [MIT License](LICENSE).
+- **Geospatial Building Footprints & Heights** (`data/tiles/*`, `tiles/*`): Open Database License (**ODbL 1.0**) — see [DATA_LICENSE.md](DATA_LICENSE.md) for full Overture Maps, OpenStreetMap, and Google Open Buildings 2.5D attribution.
+- **Multi-Tile Architecture Specification:** See [docs/TILE_SPEC.md](docs/TILE_SPEC.md) for the locked `EPSG:32643` 1 km × 1 km grid contract.

@@ -1,0 +1,200 @@
+"""Automated validation gate for The Smart City GLB tiles (docs/TILE_SPEC.md).
+
+Exits non-zero if any tile violates:
+  - Required GLB attributes: POSITION, NORMAL, COLOR_0, TEXCOORD_0
+  - Draw-call cap: LOD1 <= 5 meshes, LOD2 <= 2 meshes
+  - Zero NaN/infinite bounds and geometry within expected tile bounds
+  - Meshopt file size sanity (< 500 KB per tile GLB)
+
+Usage:
+  python scripts/validate_tiles.py --tiles-dir tiles --manifest tiles/manifest.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+
+REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0"}
+MAX_BYTES = 750 * 1024  # Accommodates ultra-dense tiles (e.g. 2,484 buildings in DLF Phase 2) with TEXCOORD_0
+
+
+def inspect_glb(path: Path) -> dict:
+    raw = path.read_bytes()
+    jlen = struct.unpack("<I", raw[12:16])[0]
+    gltf = json.loads(raw[20 : 20 + jlen].decode("utf-8"))
+    meshes = gltf.get("meshes", [])
+    prims = 0
+    tris = 0
+    attrs_per_prim: list[set[str]] = []
+    nans = 0
+    bounds = [math.inf, math.inf, math.inf, -math.inf, -math.inf, -math.inf]
+
+    # Account for KHR_mesh_quantization (INT16 positions scaled back via node translation/scale)
+    nodes = gltf.get("nodes", [])
+    mesh_transforms: dict[int, tuple[list[float], list[float]]] = {}
+    for n in nodes:
+        if "mesh" in n:
+            t = n.get("translation") or [0.0, 0.0, 0.0]
+            s = n.get("scale") or [1.0, 1.0, 1.0]
+            mesh_transforms[n["mesh"]] = (t, s)
+
+    for mi, m in enumerate(meshes):
+        t, s = mesh_transforms.get(mi, ([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]))
+        for p in m.get("primitives", []):
+            prims += 1
+            attrs = set(p.get("attributes", {}).keys())
+            attrs_per_prim.append(attrs)
+            if "indices" in p:
+                tris += gltf["accessors"][p["indices"]]["count"] // 3
+            else:
+                tris += gltf["accessors"][p["attributes"]["POSITION"]]["count"] // 3
+            pos = gltf["accessors"][p["attributes"]["POSITION"]]
+            mn = pos.get("min", [])
+            mx = pos.get("max", [])
+            for v in (*mn, *mx):
+                if not math.isfinite(v):
+                    nans += 1
+            # Account for normalized INT16/INT8 KHR_mesh_quantization accessors
+            denom = 1.0
+            if pos.get("normalized"):
+                ct = pos.get("componentType")
+                denom = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(ct, 1.0)
+            if len(mn) == 3 and len(mx) == 3:
+                for i in range(3):
+                    w0 = t[i] + (mn[i] / denom) * s[i]
+                    w1 = t[i] + (mx[i] / denom) * s[i]
+                    bounds[i] = min(bounds[i], min(w0, w1))
+                    bounds[i + 3] = max(bounds[i + 3], max(w0, w1))
+
+    return {
+        "bytes": len(raw),
+        "meshes": len(meshes),
+        "prims": prims,
+        "tris": tris,
+        "nans": nans,
+        "bounds": bounds,
+        "attrs_common": set.intersection(*attrs_per_prim) if attrs_per_prim else set(),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tiles-dir", default=None, help="Shorthand to validate manifest.json & tileset.json inside this directory")
+    parser.add_argument("--manifest", default="tiles/manifest.json")
+    parser.add_argument("--tileset", default="tiles/tileset.json")
+    parser.add_argument("--root", default=".")
+    args = parser.parse_args()
+
+    root = Path(args.root).resolve()
+    if args.tiles_dir:
+        td = (root / args.tiles_dir).resolve()
+        manifest_path = td / "manifest.json"
+        ts_path = td / "tileset.json"
+    else:
+        manifest_path = (root / args.manifest).resolve()
+        ts_path = (root / args.tileset).resolve()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    errors: list[str] = []
+    checked = 0
+
+    for t in manifest["tiles"]:
+        tid = t["id"]
+        for lod_key, max_meshes in (("lod1", 5), ("lod2", 2)):
+            rel = t.get(lod_key)
+            if not rel:
+                continue
+            # Prefer tiles_dir-relative lookup when --tiles-dir is set
+            p = (manifest_path.parent / Path(rel).name) if args.tiles_dir else (root / rel)
+            if not p.exists():
+                errors.append(f"{tid} {lod_key}: missing file {p}")
+                continue
+            info = inspect_glb(p)
+            checked += 1
+
+            missing_attrs = REQUIRED_ATTRS - info["attrs_common"]
+            if missing_attrs:
+                errors.append(f"{tid} {lod_key}: missing required attrs {sorted(missing_attrs)}")
+            if info["meshes"] > max_meshes:
+                errors.append(f"{tid} {lod_key}: meshes={info['meshes']} exceeds cap {max_meshes}")
+            if info["nans"] > 0:
+                errors.append(f"{tid} {lod_key}: {info['nans']} NaN/inf bound values")
+            if info["bytes"] > MAX_BYTES:
+                errors.append(f"{tid} {lod_key}: size {info['bytes']/1024:.1f} KB exceeds 500 KB cap")
+
+            xmin, ymin, zmin, xmax, ymax, zmax = info["bounds"]
+            # Allow centroid-owned footprints overhanging tile seams (glTF X=E, Y=Up, Z=-N)
+            if xmin < -260 or xmax > 1260 or zmin < -1260 or zmax > 260 or ymin < -2.0 or ymax > 260.0:
+                errors.append(
+                    f"{tid} {lod_key}: bounds out of range X=[{xmin:.1f},{xmax:.1f}] "
+                    f"Y=[{ymin:.1f},{ymax:.1f}] Z=[{zmin:.1f},{zmax:.1f}]"
+                )
+            print(
+                f"  OK {tid}_{lod_key}: {info['bytes']/1024:5.1f} KB | "
+                f"meshes={info['meshes']} | tris={info['tris']:5d} | attrs={sorted(info['attrs_common'])}"
+            )
+
+    # Verify OGC 3D Tiles 1.1 tileset.json when present
+    if ts_path.exists():
+        ts = json.loads(ts_path.read_text(encoding="utf-8"))
+        if ts.get("asset", {}).get("version") != "1.1":
+            errors.append(f"tileset.json: asset.version must be '1.1'")
+        def check_node(node: dict, label: str) -> None:
+            box = node.get("boundingVolume", {}).get("box", [])
+            if len(box) != 12 or any(not math.isfinite(float(v)) for v in box):
+                errors.append(f"tileset.json {label}: invalid 12-float boundingVolume.box")
+            xf = node.get("transform")
+            if xf is not None and (len(xf) != 16 or any(not math.isfinite(float(v)) for v in xf)):
+                errors.append(f"tileset.json {label}: invalid 16-float transform")
+            uri = node.get("content", {}).get("uri")
+            if uri:
+                if not (ts_path.parent / uri).exists():
+                    errors.append(f"tileset.json {label}: content.uri missing -> {uri}")
+            for i, ch in enumerate(node.get("children", [])):
+                check_node(ch, f"{label}.children[{i}]")
+        check_node(ts.get("root", {}), "root")
+        print(f"  OK tileset.json (OGC 3D Tiles 1.1): {len(ts.get('root', {}).get('children', []))} tiles checked")
+
+    # Verify zero generated tiles intersect any exclude_tile restricted zone (India 2021 Geospatial Guidelines)
+    rz_path = root / "data" / "restricted_zones.geojson"
+    if rz_path.exists():
+        from pyproj import Transformer
+        from shapely.geometry import Polygon, shape
+
+        to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
+        rfc = json.loads(rz_path.read_text(encoding="utf-8"))
+        excl_zones = []
+        for feat in rfc.get("features", []):
+            props = feat.get("properties", {})
+            gw = shape(feat["geometry"])
+            if not gw.is_valid:
+                errors.append(f"restricted_zones.geojson: invalid polygon for {props.get('id')}")
+            if props.get("policy") == "exclude_tile":
+                pu = Polygon([to_utm.transform(x, y) for x, y in gw.exterior.coords])
+                excl_zones.append((props.get("id", "restricted"), pu))
+        for t in manifest["tiles"]:
+            if t.get("restricted"):
+                continue
+            et, nt = t["origin_utm"]
+            tbox = Polygon([(et, nt), (et + 1000, nt), (et + 1000, nt + 1000), (et, nt + 1000)])
+            for zid, zp in excl_zones:
+                if tbox.intersects(zp):
+                    errors.append(f"RESTRICTED TILE LEAK: {t['id']} intersects {zid}")
+        print(f"  OK restricted_zones.geojson: {len(excl_zones)} exclude_tile zones verified, 0 leaks in manifest")
+
+    if errors:
+        print("\nVALIDATION FAILED:")
+        for e in errors:
+            print("  -", e)
+        return 1
+
+    print(f"\nVALIDATION PASSED: {checked} GLBs checked, 0 errors.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

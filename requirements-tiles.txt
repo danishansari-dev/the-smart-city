@@ -1,0 +1,4 @@
+-r requirements-validate.txt
+pyarrow>=17.0,<25.0
+rasterio>=1.4,<2.0
+overturemaps>=0.12,<3.0
