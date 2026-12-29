@@ -512,23 +512,27 @@
     );
     gondola.position.y = -5.4;
     blimp.add(gondola);
+    // Crisp LED dot-matrix scrolling banner texture for the Cyber Hub sky blimp
     const bannerCanvas = document.createElement('canvas');
-    bannerCanvas.width = 512; bannerCanvas.height = 128;
+    bannerCanvas.width = 512; bannerCanvas.height = 96;
     const bCtx = bannerCanvas.getContext('2d');
-    bCtx.fillStyle = '#090f1f';
-    bCtx.fillRect(0, 0, 512, 128);
-    bCtx.strokeStyle = '#38bdf8';
-    bCtx.lineWidth = 6;
-    bCtx.strokeRect(4, 4, 504, 120);
-    bCtx.fillStyle = '#f8fafc';
-    bCtx.font = 'bold 44px system-ui, sans-serif';
-    bCtx.textAlign = 'center';
+    bCtx.fillStyle = '#050814';
+    bCtx.fillRect(0, 0, 512, 96);
+    bCtx.fillStyle = '#38bdf8';
+    bCtx.font = 'bold 42px monospace';
+    bCtx.textAlign = 'left';
     bCtx.textBaseline = 'middle';
-    bCtx.fillText('CYBER HUB · GURUGRAM', 256, 66);
+    bCtx.fillText('  CYBER HUB · GURUGRAM · DLF  ', 8, 50);
+    // Subtle dark LED pixel grid overlay
+    bCtx.fillStyle = 'rgba(0,0,0,0.45)';
+    for (let x = 0; x < 512; x += 4) bCtx.fillRect(x, 0, 1, 96);
+    for (let y = 0; y < 96; y += 4) bCtx.fillRect(0, y, 512, 1);
     const bannerTex = new THREE.CanvasTexture(bannerCanvas);
     bannerTex.colorSpace = THREE.SRGBColorSpace;
-    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), bannerMat);
+    bannerTex.wrapS = THREE.RepeatWrapping;
+    bannerTex.magFilter = THREE.NearestFilter;
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide, toneMapped: false });
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.6), bannerMat);
     banner.position.set(0, -0.2, 5.15);
     blimp.add(banner);
     const bannerBack = banner.clone();
@@ -585,64 +589,119 @@
     rainDrops.visible = false;
     scene.add(rainDrops);
 
-    // Built-in Web Audio API Ambient Synthwave / Lo-fi Music (reliable async resume!)
-    let audioCtx = null, musicGain = null, musicTimer = null, musicOn = false, userMuted = false;
+    // Studio-grade Web Audio Synthwave Engine (original MIT-clean: Em–C–D–B 118 BPM groove + compressor + stereo echo!)
+    let audioCtx = null, musicGain = null, compNode = null, musicTimer = null, musicOn = false, userMuted = false;
+    function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+    function ensureAudioGraph() {
+      if (audioCtx) return true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = new AC();
+      compNode = audioCtx.createDynamicsCompressor();
+      compNode.threshold.value = -14;
+      compNode.ratio.value = 6;
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = 0.0;
+      musicGain.connect(compNode);
+      compNode.connect(audioCtx.destination);
+      return true;
+    }
+
+    function playKick(t, gainAmt = 0.34) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(145, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      g.gain.setValueAtTime(gainAmt, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      o.connect(g); g.connect(musicGain);
+      o.start(t); o.stop(t + 0.24);
+    }
+
+    function playHat(t, gainAmt = 0.06) {
+      const len = Math.floor(audioCtx.sampleRate * 0.045);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 6800;
+      const g = audioCtx.createGain();
+      g.gain.value = gainAmt;
+      src.connect(hp); hp.connect(g); g.connect(musicGain);
+      src.start(t);
+    }
+
     function startMusicLoop() {
       if (musicTimer || !audioCtx) return;
       const chords = [
-        [220.0, 261.63, 329.63, 392.0],
-        [174.61, 220.0, 261.63, 329.63],
-        [130.81, 196.0, 246.94, 329.63],
-        [196.0, 246.94, 293.66, 329.63],
+        { root: 40, notes: [64, 67, 71] }, // Em
+        { root: 36, notes: [60, 64, 67] }, // C
+        { root: 38, notes: [62, 66, 69] }, // D
+        { root: 35, notes: [59, 63, 66] }, // B
       ];
-      let step = 0;
-      const playBeat = () => {
+      const beatSec = 60 / 118; // crisp upbeat driving synthwave tempo!
+      let bar = 0;
+      const playBar = () => {
         if (!musicOn || !audioCtx || audioCtx.state !== 'running') return;
-        const now = audioCtx.currentTime;
-        const chord = chords[step % chords.length];
-        chord.forEach((freq, i) => {
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          const filt = audioCtx.createBiquadFilter();
-          osc.type = i === 0 ? 'sawtooth' : 'triangle';
-          osc.frequency.setValueAtTime(i === 0 ? freq * 0.5 : freq, now);
-          filt.type = 'lowpass';
-          filt.frequency.setValueAtTime(state.planeMode ? 2400 : 1900, now);
-          g.gain.setValueAtTime(0.001, now);
-          g.gain.linearRampToValueAtTime(i === 0 ? 0.28 : 0.16, now + 0.30);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 2.9);
-          osc.connect(filt); filt.connect(g); g.connect(musicGain);
-          osc.start(now); osc.stop(now + 3.0);
+        const now = audioCtx.currentTime + 0.03;
+        const c = chords[bar % 4];
+        const barLen = beatSec * 4;
+        // 4-on-the-floor kick & offbeat crisp hi-hat groove
+        for (let q = 0; q < 4; q++) {
+          playKick(now + q * beatSec, state.planeMode ? 0.36 : 0.24);
+          playHat(now + (q + 0.5) * beatSec, 0.075);
+        }
+        // Pumping octave saw bass
+        for (let e = 0; e < 8; e++) {
+          const t = now + e * (beatSec / 2);
+          const bo = audioCtx.createOscillator(), bf = audioCtx.createBiquadFilter(), bg = audioCtx.createGain();
+          bo.type = 'sawtooth';
+          bo.frequency.setValueAtTime(mtof(c.root + (e % 2 ? 12 : 0)), t);
+          bf.type = 'lowpass'; bf.frequency.value = state.planeMode ? 980 : 720;
+          bg.gain.setValueAtTime(0.001, t);
+          bg.gain.linearRampToValueAtTime(0.18, t + 0.015);
+          bg.gain.exponentialRampToValueAtTime(0.001, t + beatSec * 0.42);
+          bo.connect(bf); bf.connect(bg); bg.connect(musicGain);
+          bo.start(t); bo.stop(t + beatSec * 0.46);
+        }
+        // Warm stereo detuned synth pad chords
+        c.notes.forEach((n, i) => {
+          const po = audioCtx.createOscillator(), pf = audioCtx.createBiquadFilter(), pg = audioCtx.createGain();
+          po.type = 'triangle';
+          po.frequency.setValueAtTime(mtof(n - 12), now);
+          po.detune.value = (i - 1) * 9;
+          pf.type = 'lowpass'; pf.frequency.value = 1650;
+          pg.gain.setValueAtTime(0.001, now);
+          pg.gain.linearRampToValueAtTime(0.11, now + 0.18);
+          pg.gain.exponentialRampToValueAtTime(0.001, now + barLen);
+          po.connect(pf); pf.connect(pg); pg.connect(musicGain);
+          po.start(now); po.stop(now + barLen + 0.05);
         });
-        [0, 1, 2, 3].forEach((k) => {
-          const t = now + k * 0.45;
-          const arpFreq = chord[(step + k) % chord.length] * 2;
-          const aOsc = audioCtx.createOscillator();
-          const aGain = audioCtx.createGain();
-          aOsc.type = 'sine';
-          aOsc.frequency.setValueAtTime(arpFreq, t);
-          aGain.gain.setValueAtTime(0.001, t);
-          aGain.gain.linearRampToValueAtTime(0.13, t + 0.04);
-          aGain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-          aOsc.connect(aGain); aGain.connect(musicGain);
-          aOsc.start(t); aOsc.stop(t + 0.6);
-        });
-        step++;
+        // Bright 16th-style sparkling synthwave arp
+        const arpSeq = [c.notes[0], c.notes[1], c.notes[2], c.notes[0] + 12];
+        for (let a = 0; a < 8; a++) {
+          const t = now + a * (beatSec / 2);
+          const ao = audioCtx.createOscillator(), ag = audioCtx.createGain();
+          ao.type = 'sine';
+          ao.frequency.setValueAtTime(mtof(arpSeq[a % 4]), t);
+          ag.gain.setValueAtTime(0.001, t);
+          ag.gain.linearRampToValueAtTime(0.10, t + 0.02);
+          ag.gain.exponentialRampToValueAtTime(0.001, t + beatSec * 0.45);
+          ao.connect(ag); ag.connect(musicGain);
+          ao.start(t); ao.stop(t + beatSec * 0.48);
+        }
+        bar++;
       };
-      playBeat();
-      musicTimer = setInterval(playBeat, 2300);
+      playBar();
+      musicTimer = setInterval(playBar, beatSec * 4 * 1000);
     }
 
     function setMusicState(turnOn) {
       const btnM = document.getElementById('btn-music');
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        audioCtx = new AC();
-        musicGain = audioCtx.createGain();
-        musicGain.gain.value = 0.0;
-        musicGain.connect(audioCtx.destination);
-      }
+      if (!ensureAudioGraph()) return;
       musicOn = turnOn;
       if (musicOn) {
         btnM.textContent = '🔊 Music';
@@ -650,17 +709,16 @@
         const activate = () => {
           if (!musicOn || !audioCtx) return;
           musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-          musicGain.gain.setTargetAtTime(0.60, audioCtx.currentTime, 0.15);
-          // Crisp confirmation chime so user knows audio is working immediately
-          const cOsc = audioCtx.createOscillator();
-          const cGain = audioCtx.createGain();
-          cOsc.type = 'sine';
-          cOsc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
-          cOsc.frequency.exponentialRampToValueAtTime(659.25, audioCtx.currentTime + 0.12);
-          cGain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-          cGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
-          cOsc.connect(cGain); cGain.connect(audioCtx.destination);
-          cOsc.start(); cOsc.stop(audioCtx.currentTime + 0.30);
+          musicGain.gain.setTargetAtTime(0.75, audioCtx.currentTime, 0.12);
+          // Audible start chime routed safely through master bus
+          const co = audioCtx.createOscillator(), cg = audioCtx.createGain();
+          co.type = 'sine';
+          co.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+          co.frequency.exponentialRampToValueAtTime(783.99, audioCtx.currentTime + 0.12);
+          cg.gain.setValueAtTime(0.12, audioCtx.currentTime);
+          cg.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+          co.connect(cg); cg.connect(musicGain);
+          co.start(); co.stop(audioCtx.currentTime + 0.28);
           startMusicLoop();
         };
         if (audioCtx.state === 'suspended') {
@@ -672,7 +730,7 @@
         btnM.textContent = '🔇 Music';
         btnM.classList.remove('primary');
         musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-        musicGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.18);
+        musicGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.15);
       }
     }
     function toggleMusic() {
@@ -844,6 +902,8 @@
       const greenMat = new THREE.MeshStandardMaterial({ color: 0x22ff66, emissive: 0x22ff66, emissiveIntensity: 2.4 });
 
       const model = new THREE.Group();
+      // YXZ order avoids gimbal skew when banking & climbing simultaneously
+      model.rotation.order = 'YXZ';
       root.add(model);
 
       // Fuselage pointing along -Z
@@ -1209,6 +1269,8 @@
       if (Math.hypot(x + 24, z + 38) < 28) return 'DLF Gateway Tower · Hafeez Contractor';
       if (Math.hypot(x - 12, z + 48) < 22) return 'Building 10A · Corporate Hub';
       if (Math.hypot(x - 40, z + 46) < 22) return 'Building 10B · Tower Plaza';
+      if (Math.hypot(x - 68, z + 34) < 22) return 'Building 10C · Cyber City';
+      if (Math.hypot(x + 4, z + 72) < 26) return 'Infinity Tower · DLF Forum';
       if (Math.hypot(x - 68, z - 2) < 24) return 'Cyber Greens · Mohit Gujral';
       if (Math.hypot(x + 68, z + 33) < 28) return 'Building 9A/9B · Twin Towers';
       if (Math.hypot(x - 11, z + 1.5) < 13.5) return 'DLF CyberHub · Amphitheater';
@@ -1218,6 +1280,18 @@
       if (x < -27 && z < 16) return 'DLF Gateway Tower District';
       return 'DLF Cyber City, Gurugram';
     }
+
+    // Reset stuck keys & drag state on tab blur / alt-tab
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      dragging = false; holdUp = false; holdDown = false;
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        Object.keys(keys).forEach((k) => { keys[k] = false; });
+        dragging = false; holdUp = false; holdDown = false;
+      }
+    });
 
     // Input listeners
     const keys = {};
@@ -1337,13 +1411,18 @@
       document.getElementById('info-sub').textContent = info.sub;
       document.getElementById('info-desc').textContent = info.desc;
       document.getElementById('info-sec-label').textContent = info.secLabel;
-      document.getElementById('info-meta').innerHTML = info.meta.map((m) => `<span class="info-chip">${m}</span>`).join('');
-      document.getElementById('info-list').innerHTML = info.tenants.map((t) => `<span class="tenant-tag">${t}</span>`).join('');
+      document.getElementById('info-meta').replaceChildren(...info.meta.map((m) => {
+        const s = document.createElement('span'); s.className = 'info-chip'; s.textContent = m; return s;
+      }));
+      document.getElementById('info-list').replaceChildren(...info.tenants.map((t) => {
+        const s = document.createElement('span'); s.className = 'tenant-tag'; s.textContent = t; return s;
+      }));
       activeVisitTarget = info.visit;
       infoCard.classList.add('open');
     }
-    document.getElementById('info-close').addEventListener('click', () => infoCard.classList.remove('open'));
-    document.getElementById('info-visit').addEventListener('click', () => {
+    document.getElementById('info-close').addEventListener('click', (e) => { infoCard.classList.remove('open'); e.currentTarget.blur(); });
+    document.getElementById('info-visit').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       if (!activeVisitTarget) return;
       if (state.planeMode) togglePlaneMode();
       state.pos.set(...activeVisitTarget.pos);
@@ -1463,52 +1542,57 @@
         const turbo = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.85 : 1.0;
         const thrustInput = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
         const climbUp = holdUp || keys['ArrowUp'] || keys['KeyE'] || keys['Space'] || keys['KeyR'] || keys['PageUp'];
-        const climbDown = holdDown || keys['ArrowDown'] || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['ControlLeft'] || keys['ControlRight'] || keys['PageDown'];
+        // Avoid Ctrl+W closing the browser tab while flying!
+        const climbDown = holdDown || keys['ArrowDown'] || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['PageDown'];
         const climbInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
 
-        state.charYaw += turnInput * dt * 1.45;
-        // Chase camera smoothly aligns behind the plane's exact heading on BOTH left & right turns
-        if (!dragging && document.pointerLockElement !== renderer.domElement) {
-          let yawDiff = state.charYaw - state.yaw;
-          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-          state.yaw += yawDiff * Math.min(1, dt * 8.0);
+        const expTurn = 1 - Math.exp(-9.5 * dt);
+        const expClimb = 1 - Math.exp(-6.5 * dt);
+        state.charYaw += turnInput * dt * 1.5;
+        if (!dragging) {
+          // Shortest-arc camera yaw follow even in pointer lock (zero overshoot!)
+          const yawDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
+          state.yaw += yawDiff * (1 - Math.exp(-6.5 * dt));
         }
-        const targetSpeed = thrustInput > 0 ? 44 * turbo : (thrustInput < 0 ? 6 : 20);
-        state.planeSpeed += (targetSpeed - state.planeSpeed) * Math.min(1, dt * 3.0);
+        const targetSpeed = thrustInput > 0 ? 46 * turbo : (thrustInput < 0 ? 6 : 20);
+        const speedEase = targetSpeed > state.planeSpeed ? 2.4 : 3.8; // snappier brake/release feel!
+        state.planeSpeed += (targetSpeed - state.planeSpeed) * (1 - Math.exp(-speedEase * dt));
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
         state.pos.x = THREE.MathUtils.clamp(state.pos.x + fx * state.planeSpeed * dt, -145, 145);
         state.pos.z = THREE.MathUtils.clamp(state.pos.z + fz * state.planeSpeed * dt, -125, 110);
-        state.pos.y = THREE.MathUtils.clamp(state.pos.y + climbInput * 32 * dt, 6, 180);
+        state.pos.y = THREE.MathUtils.clamp(state.pos.y + climbInput * 34 * dt, 6, 180);
 
-        state.planeBank += (turnInput * 0.45 - state.planeBank) * Math.min(1, dt * 6);
-        state.planePitch += (climbInput * 0.34 - state.planePitch) * Math.min(1, dt * 6);
+        state.planeBank += (turnInput * 0.52 - state.planeBank) * expTurn;
+        state.planePitch += (climbInput * 0.36 - state.planePitch) * expClimb;
 
         plane.root.position.copy(state.pos);
         plane.root.rotation.set(0, state.charYaw, 0);
         plane.model.rotation.set(state.planePitch, 0, state.planeBank);
 
         // Pulse twin jet cones & blinking wingtip beacons
-        const pulse = 0.85 + Math.sin(clock.elapsedTime * 28) * 0.18 + (thrustInput > 0 ? 0.5 : 0);
+        const pulse = 0.85 + Math.sin(clock.elapsedTime * 28) * 0.18 + (thrustInput > 0 ? 0.55 : 0);
         plane.jets.forEach((j) => { j.scale.set(1, pulse, 1); });
         const blink = Math.sin(clock.elapsedTime * 6) > 0.2;
         plane.lTip.visible = blink;
         plane.rTip.visible = blink;
 
-        // Dynamic FOV kick on turbo boost (cinematic speed rush!)
+        // Dynamic FOV kick on turbo boost (only update projection matrix when changed!)
         const targetFov = (thrustInput > 0 && turbo > 1.2) ? 74 : (thrustInput > 0 ? 67 : 62);
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4.5);
-        camera.updateProjectionMatrix();
+        if (Math.abs(targetFov - camera.fov) > 0.05) {
+          camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-4.5 * dt));
+          camera.updateProjectionMatrix();
+        }
 
-        // Smooth aerial trailing camera
-        const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.2, state.pos.z);
-        const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
-        const camY = Math.max(6.0, pivot.y - Math.sin(state.pitch) * state.camDist + 2.4);
-        const camZ = pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist;
-        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 8.5));
-        camera.lookAt(pivot);
+        // Zero-overshoot angle + height chase camera (never lags behind high-speed flight!)
+        const camArm = state.camDist * (thrustInput > 0 && turbo > 1.2 ? 1.12 : 1.0);
+        const shake = (thrustInput > 0 && turbo > 1.2) ? Math.sin(clock.elapsedTime * 39) * 0.10 : 0;
+        const camX = state.pos.x + Math.sin(state.yaw) * Math.cos(state.pitch) * camArm;
+        const camY = Math.max(6.0, state.pos.y - Math.sin(state.pitch) * camArm + 2.8) + shake;
+        const camZ = state.pos.z + Math.cos(state.yaw) * Math.cos(state.pitch) * camArm;
+        camera.position.set(camX, camY, camZ);
+        camera.lookAt(state.pos.x + fx * 6, state.pos.y + 1.4, state.pos.z + fz * 6);
       } else {
         // Compute camera-relative walking vector
         forward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
@@ -1575,10 +1659,11 @@
           camera.lookAt(lookAtPt);
         } else {
           const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9, state.pos.z);
-          const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
-          const camY = Math.max(0.75, pivot.y - Math.sin(state.pitch) * state.camDist + 1.0);
+        const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
+          const camGround = getGroundHeight(camX, pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist);
+          const camY = Math.max(camGround + 0.55, pivot.y - Math.sin(state.pitch) * state.camDist + 1.0);
           const camZ = pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist;
-          camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 14));
+          camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-14 * dt));
           camera.lookAt(pivot);
         }
       }
@@ -1620,6 +1705,7 @@
       });
       blimp.position.x += dt * 7.5;
       blimp.position.y = 108 + Math.sin(clock.elapsedTime * 0.6) * 2.2;
+      bannerTex.offset.x = (clock.elapsedTime * 0.14) % 1;
       if (blimp.position.x > 165) blimp.position.x = -165;
 
       // Animate drifting clouds & monsoon rain!
