@@ -920,7 +920,13 @@
         const climbInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
 
         state.charYaw += turnInput * dt * 1.45;
-        state.yaw += turnInput * dt * 1.15;
+        // Chase camera smoothly aligns behind the plane's exact heading on BOTH left & right turns
+        if (!dragging && document.pointerLockElement !== renderer.domElement) {
+          let yawDiff = state.charYaw - state.yaw;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          state.yaw += yawDiff * Math.min(1, dt * 8.0);
+        }
         const targetSpeed = thrustInput > 0 ? 44 * turbo : (thrustInput < 0 ? 6 : 20);
         state.planeSpeed += (targetSpeed - state.planeSpeed) * Math.min(1, dt * 3.0);
 
