@@ -382,15 +382,15 @@
       },
       rain: {
         label: 'Monsoon',
-        top: 0x0f172a, mid: 0x334155, horizon: 0x64748b,
-        fog: 0x323f54, fogDensity: 0.0034,
-        hemiSky: 0x94a3b8, hemiGround: 0x1e293b, hemiInt: 0.92,
-        sunCol: 0xcbd5e1, sunInt: 0.75, fillInt: 0.58,
-        envInt: 0.85, exposure: 1.04, bloom: 0.22,
-        winEmit: 1.65, winTint: 0xfff0cc, stripEmit: 2.0,
-        stars: 0.0, dust: 0x7dd3fc, dustOp: 0.2,
-        clouds: 0x475569, rain: true,
-        disc: { colA: '#e2e8f0', colB: '#64748b', y: 66, size: 52, striped: false },
+        top: 0x0b1220, mid: 0x263449, horizon: 0x4b5c74,
+        fog: 0x283548, fogDensity: 0.0044,
+        hemiSky: 0x8ea0b8, hemiGround: 0x1e293b, hemiInt: 0.88,
+        sunCol: 0xbfd0e2, sunInt: 0.65, fillInt: 0.50,
+        envInt: 0.82, exposure: 1.00, bloom: 0.16,
+        winEmit: 1.15, winTint: 0xffe8c2, stripEmit: 1.55,
+        stars: 0.0, dust: 0x7dd3fc, dustOp: 0.12,
+        clouds: 0x3b4960, rain: true,
+        disc: { colA: '#cbd5e1', colB: '#475569', y: 66, size: 48, striped: false },
       },
     };
     const timeOrder = ['sunset', 'morning', 'day', 'night', 'cyberpunk', 'emerald', 'rain'];
@@ -595,19 +595,90 @@
     }
     scene.add(cloudGroup);
 
+    // Crisp diagonal falling Monsoon rain streaks (LineSegments — looks like real Gurgaon rain!)
     const rainCount = 900;
     const rainGeo = new THREE.BufferGeometry();
-    const rainPos = new Float32Array(rainCount * 3);
+    const rainPos = new Float32Array(rainCount * 6);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 180;
-      rainPos[i * 3 + 1] = Math.random() * 90;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 160;
+      const rx = (Math.random() - 0.5) * 160;
+      const ry = Math.random() * 88;
+      const rz = (Math.random() - 0.5) * 140;
+      rainPos[i * 6] = rx;
+      rainPos[i * 6 + 1] = ry;
+      rainPos[i * 6 + 2] = rz;
+      rainPos[i * 6 + 3] = rx - 0.45;
+      rainPos[i * 6 + 4] = ry - 3.6;
+      rainPos[i * 6 + 5] = rz;
     }
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rainMat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.45, transparent: true, opacity: 0.65, depthWrite: false });
-    const rainDrops = new THREE.Points(rainGeo, rainMat);
+    const rainMat = new THREE.LineBasicMaterial({ color: 0xcbe8ff, transparent: true, opacity: 0.48, depthWrite: false });
+    const rainDrops = new THREE.LineSegments(rainGeo, rainMat);
     rainDrops.visible = false;
     scene.add(rainDrops);
+
+    // 360° Distant Gurugram Skyline Silhouette Ring (eliminates empty grey horizon south of Rapid Metro & between towers!)
+    const horizonGroup = new THREE.Group();
+    const hMat = new THREE.MeshStandardMaterial({ color: 0x162033, roughness: 0.72, metalness: 0.35 });
+    const hCapMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    for (let i = 0; i < 40; i++) {
+      const ang = (i / 40) * Math.PI * 2;
+      const dist = 175 + ((i * 37) % 75);
+      const w = 14 + ((i * 13) % 16);
+      const d = 14 + ((i * 17) % 14);
+      const h = 22 + ((i * 29) % 58);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hMat);
+      b.position.set(Math.cos(ang) * dist, h / 2 - 0.5, Math.sin(ang) * dist);
+      b.rotation.y = -ang;
+      horizonGroup.add(b);
+      if (i % 3 === 0) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.5, d + 0.4), hCapMat);
+        cap.position.set(b.position.x, h - 0.4, b.position.z);
+        cap.rotation.y = -ang;
+        horizonGroup.add(cap);
+      }
+    }
+    scene.add(horizonGroup);
+
+    // Real illuminated Rapid Metro Station concourse signage + glass facade panels (north & south faces!)
+    function addStationSignBoard(x, y, z, rotY) {
+      const sc = document.createElement('canvas');
+      sc.width = 1024; sc.height = 192;
+      const sctx = sc.getContext('2d');
+      sctx.fillStyle = '#0a2540';
+      sctx.fillRect(0, 0, 1024, 192);
+      // Horizontal glass window band strip beneath header
+      sctx.fillStyle = '#0284c7';
+      sctx.fillRect(0, 0, 1024, 16);
+      sctx.fillStyle = '#38bdf8';
+      sctx.fillRect(0, 176, 1024, 16);
+      // Metro emblem + title
+      sctx.fillStyle = '#38bdf8';
+      sctx.beginPath(); sctx.arc(84, 96, 40, 0, Math.PI * 2); sctx.fill();
+      sctx.fillStyle = '#05192e';
+      sctx.font = 'bold 46px system-ui, sans-serif';
+      sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+      sctx.fillText('M', 84, 99);
+      sctx.fillStyle = '#f8fafc';
+      sctx.font = 'bold 54px system-ui, sans-serif';
+      sctx.textAlign = 'left';
+      sctx.fillText('RAPID METRO · CYBER CITY', 148, 86);
+      sctx.fillStyle = '#7dd3fc';
+      sctx.font = '600 24px system-ui, sans-serif';
+      sctx.fillText('DLF CYBER HUB SKYWALK  •  PLATFORM 1 & 2', 150, 136);
+      const stex = new THREE.CanvasTexture(sc);
+      stex.colorSpace = THREE.SRGBColorSpace;
+      const smesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 3.2),
+        new THREE.MeshBasicMaterial({ map: stex, toneMapped: false })
+      );
+      smesh.position.set(x, y, z);
+      smesh.rotation.y = rotY;
+      smesh.name = 'Station_ConcourseSign';
+      scene.add(smesh);
+    }
+    // Concourse centered at X=45, Z=+52, depth=13.5 (north face Z=45.2, south face Z=58.8)
+    addStationSignBoard(45, 7.2, 45.12, Math.PI);
+    addStationSignBoard(45, 7.2, 58.88, 0);
 
     // Studio-grade Web Audio Synthwave Engine (original MIT-clean: Em–C–D–B 118 BPM groove + compressor + stereo echo!)
     let audioCtx = null, musicGain = null, compNode = null, musicTimer = null, musicOn = false, userMuted = false;
@@ -905,6 +976,15 @@
       const armL = makeLimb(-0.27, 1.40, armGeo, jacket);
       const armR = makeLimb(0.27, 1.40, armGeo, jacket);
 
+      // Subtle grounded contact shadow disc so the player never looks floating on sidewalks!
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.46, 20),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = 0.02;
+      root.add(shadowDisc);
+
       return { root, body, legL, legR, armL, armR };
     }
 
@@ -933,10 +1013,18 @@
     const matBag = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.65 });
     const matShoe = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
 
-    // Detailed articulated NPC builder (with exact ground-flush foot placement at y=0!)
+    // Soft contact shadow disc shared across all NPCs (1 cheap geometry!)
+    const npcShadowGeo = new THREE.CircleGeometry(0.38, 12);
+    const npcShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
     function makeNPC(shirtHex, skinHex, hairHex, opts = {}) {
       const { seated = false, pose = 'walk', hasBag = false } = opts;
       const g = new THREE.Group();
+      if (!seated) {
+        const sh = new THREE.Mesh(npcShadowGeo, npcShadowMat);
+        sh.rotation.x = -Math.PI / 2;
+        sh.position.y = 0.02;
+        g.add(sh);
+      }
       const shirt = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.55 });
       const pant = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
       const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
@@ -1515,9 +1603,12 @@
           // Blender Y = -35.8/-39.5 -> Three.js Z = +35.8/+39.5 (Eastbound, +X)
           const dir = center.z < 31 ? -1 : 1;
           const baseSpeed = 11 + Math.random() * 6;
+          const tailMeshes = parts.filter((p) => p.name.includes('_TL_'));
+          tailMeshes.forEach((tm) => { if (tm.material) tm.material = tm.material.clone(); });
           carGroups.push({
             group: g, dir, baseSpeed, speed: baseSpeed,
             laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
+            tailMeshes,
           });
         });
 
@@ -1566,8 +1657,8 @@
       amphi:   { pos: [11, 0.25, 8.8],  yaw: 0, pitch: -0.06 },
       shops:   { pos: [-1.2, 0.25, 8.5], yaw: 0.48, pitch: -0.04 },
       road:    { pos: [-14, 0.20, 16.9], yaw: -1.32, pitch: -0.02 },
-      metro:   { pos: [26, 0.05, 44.0], yaw: 0.35, pitch: 0.14 },
-      gateway: { pos: [-38, 0.05, 10.0], yaw: -0.28, pitch: 0.26 },
+      metro:   { pos: [34, 0.20, 44.5], yaw: Math.PI - 0.35, pitch: 0.14 },
+      gateway: { pos: [-38, 0.20, 16.8], yaw: -0.24, pitch: 0.28 },
     };
     let snapCamNextFrame = true;
 
@@ -1686,6 +1777,11 @@
       });
       mmCtx.globalAlpha = 1.0;
 
+      // Live moving Rapid Metro train marker (glowing cyan bar on viaduct!)
+      const trainX = toX(-22 + metroGroup.position.x);
+      mmCtx.fillStyle = '#22d3ee';
+      mmCtx.fillRect(trainX - 6, toY(52) - 2, 12, 4);
+
       // Player / Plane live directional marker
       const px = toX(state.pos.x), py = toY(state.pos.z);
       mmCtx.save();
@@ -1701,6 +1797,25 @@
       mmCtx.fill();
       mmCtx.restore();
     }
+
+    // Click anywhere on the Mini-Map to teleport / fly straight there!
+    mmCanvas.style.cursor = 'pointer';
+    mmCanvas.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rect = mmCanvas.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      const wx = THREE.MathUtils.clamp(nx * 220 - 110, -105, 105);
+      const wz = THREE.MathUtils.clamp(ny * 165 - 95, -88, 60);
+      if (state.planeMode) {
+        state.pos.set(wx, Math.max(46, state.pos.y), wz);
+      } else {
+        const [sx, sz] = resolveCollisions(wx, wz, 0.24, 0.5);
+        state.pos.set(sx, getGroundHeight(sx, sz), sz);
+        state.velY = 0;
+        snapCamNextFrame = true;
+      }
+    });
 
     // Floor height check (steps up onto CyberHub raised plaza & amphitheater)
     function getGroundHeight(x, z) {
@@ -1727,8 +1842,8 @@
       if (Math.hypot(x + 68, z + 33) < 28) return 'Building 9A/9B · Twin Towers';
       if (Math.hypot(x - 11, z + 1.5) < 13.5) return 'DLF CyberHub · Amphitheater';
       if (x >= -27 && x <= 49 && z >= -26.5 && z <= 15.8) return 'DLF CyberHub · Shops & Mall';
-      if (z > 16 && z < 45) return 'NH-48 Boulevard';
-      if (z >= 45) return 'Rapid Metro Corridor';
+      if (z >= 40) return 'Rapid Metro · Cyber City Station';
+      if (z > 16 && z < 40) return 'NH-48 Boulevard';
       if (x < -27 && z < 16) return 'DLF Gateway Tower District';
       return 'DLF Cyber City, Gurugram';
     }
@@ -1841,8 +1956,29 @@
       },
     };
 
+    // Dedicated shop details map so clicking ANY storefront sign opens that exact brand card!
+    const SHOP_DIRECTORY = {
+      'SOCIAL': { sub: 'Cafe & Bar · West Wing', meta: ['● OPEN', 'Live Music & Work Cafe'], desc: 'Cyber Hub Social — iconic collaborative workspace-cum-bar known for comfort food, cocktails & lively evenings.', tenants: ['Burgers & Bowls', 'Signature Cocktails', 'Work-Friendly Patio', 'West Wing · Ground Floor'], visit: { pos: [-1.8, 0.24, 4.5], yaw: Math.PI / 2, pitch: -0.02 } },
+      'DRUNKEN BOTANIST': { sub: 'Microbrewery · West Wing', meta: ['● OPEN', 'Craft Beer & Multi-Cuisine'], desc: 'Garden-themed microbrewery serving botanical cocktails, craft beers & global plates.', tenants: ['Craft Beers', 'Botanical Cocktails', 'Global Kitchen', 'West Wing · Ground Floor'], visit: { pos: [-1.8, 0.24, -2.5], yaw: Math.PI / 2, pitch: -0.02 } },
+      'BURMA BURMA': { sub: 'Specialty Dining · West Wing', meta: ['● OPEN', 'Authentic Burmese'], desc: 'Vegetarian Burmese dining famous for Khao Suey, tea leaf salad & artisanal teas.', tenants: ['Khao Suey', 'Tea Room', 'Burmese Desserts', 'West Wing · Ground Floor'], visit: { pos: [-1.8, 0.24, -9.5], yaw: Math.PI / 2, pitch: -0.02 } },
+      'PAUL BAKERY': { sub: 'French Bakery & Cafe · West Wing', meta: ['● OPEN · 24×7', 'Artisanal Pastries'], desc: 'Classic French boulangerie offering fresh croissants, breads, coffee & all-day dining.', tenants: ['Croissants', 'Specialty Coffee', 'Fresh Breads', 'West Wing · Corner Bay'], visit: { pos: [-1.8, 0.24, -14.0], yaw: Math.PI / 2 + 0.3, pitch: -0.02 } },
+      'DIABLO': { sub: 'Mediterranean Rooftop & Bar · East Wing', meta: ['● OPEN', 'Cocktails & Dining'], desc: 'Upscale Mediterranean restaurant & bar featuring bold decor and signature cocktails.', tenants: ['Mediterranean Grill', 'Craft Cocktails', 'Outdoor Terrace', 'East Wing · Ground Floor'], visit: { pos: [23.8, 0.24, 4.5], yaw: -Math.PI / 2, pitch: -0.02 } },
+      "P.F. CHANG'S": { sub: 'Asian Fine Dining · East Wing', meta: ['● OPEN', 'Wok & Sushi'], desc: 'Globally renowned Asian bistro known for Dynamite Shrimp and hand-crafted wok dishes.', tenants: ['Dynamite Shrimp', 'Wok Specials', 'Asian Grill', 'East Wing · Ground Floor'], visit: { pos: [23.8, 0.24, -2.5], yaw: -Math.PI / 2, pitch: -0.02 } },
+      'BIRA 91 TAPROOM': { sub: 'Taproom & Brewpub · East Wing', meta: ['● LIVE MUSIC', 'Craft Taproom'], desc: 'Fresh experimental brews on tap paired with global comfort food & live sessions.', tenants: ['Fresh Craft Taps', 'Taproom Kitchen', 'Live Events', 'East Wing · Ground Floor'], visit: { pos: [23.8, 0.24, -9.5], yaw: -Math.PI / 2, pitch: -0.02 } },
+      'WAGAMAMA': { sub: 'Japanese-Inspired Diner · East Wing', meta: ['● OPEN', 'Ramen & Curries'], desc: 'Modern Asian diner serving hot ramen bowls, katsu curries & teppanyaki.', tenants: ['Ramen Bowls', 'Katsu Curry', 'Teppanyaki', 'East Wing · Ground Floor'], visit: { pos: [23.8, 0.24, -14.0], yaw: -Math.PI / 2 - 0.3, pitch: -0.02 } },
+      'UNIQLO': { sub: 'Apparel Anchor Store · North Mall', meta: ['● OPEN', 'Retail Fashion'], desc: 'Flagship Japanese casualwear store featuring LifeWear essentials across spacious displays.', tenants: ['Men & Women Apparel', 'LifeWear Essentials', 'Seasonal Collections', 'North Mall · Flagship'], visit: { pos: [-4.5, 0.24, -10.5], yaw: 0, pitch: -0.02 } },
+      'DECATHLON': { sub: 'Sports & Outdoor Retail · North Mall', meta: ['● OPEN', 'Sports Gear'], desc: 'Sports equipment, running shoes, cycling & outdoor adventure gear.', tenants: ['Running & Fitness', 'Trekking Gear', 'Team Sports', 'North Mall · Flagship'], visit: { pos: [2.8, 0.24, -10.5], yaw: 0, pitch: -0.02 } },
+      'BIG CHILL': { sub: 'Bakery & Desserts · North Mall', meta: ['● OPEN', 'Cakes & Pies'], desc: 'Beloved NCR cakery famous for cheesecakes, banoffee pie & decadent brownies.', tenants: ['Cheesecakes', 'Banoffee Pie', 'Brownies & Shakes', 'North Mall · Ground Floor'], visit: { pos: [19.2, 0.24, -10.5], yaw: 0, pitch: -0.02 } },
+      'SMAAASH': { sub: 'Gaming & Entertainment · North Mall', meta: ['● OPEN', 'VR & Arcade'], desc: 'High-energy entertainment arena with VR games, bowling, arcades & sports bar.', tenants: ['VR Experiences', 'Bowling Alley', 'Arcade Arena', 'North Mall · Flagship'], visit: { pos: [26.5, 0.24, -10.5], yaw: 0, pitch: -0.02 } },
+    };
+
     function resolveBuildingInfo(name) {
       if (!name) return null;
+      if (name.startsWith('CH_BrandSign_') || name.startsWith('CH_Storefront_')) {
+        const key = name.replace(/^CH_(BrandSign|Storefront)_/, '');
+        const s = SHOP_DIRECTORY[key];
+        if (s) return { title: key, sub: s.sub, meta: s.meta, desc: s.desc, secLabel: 'Highlights', tenants: s.tenants, visit: s.visit };
+      }
       if (name.startsWith('Gateway_')) return BUILDING_DIRECTORY.Gateway;
       if (name.startsWith('Bldg_10A') || name.startsWith('Bldg_10C')) return BUILDING_DIRECTORY.Bldg_10A;
       if (name.startsWith('Bldg_10B')) return BUILDING_DIRECTORY.Bldg_10B;
@@ -2149,10 +2285,26 @@
           camera.lookAt(lookAtPt);
         } else {
           const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9, state.pos.z);
-          const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
-          const camZ = pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist;
+          // Pull 3rd-person camera smoothly closer if a building wall sits behind the player!
+          let targetDist = state.camDist;
+          const sinY = Math.sin(state.yaw), cosY = Math.cos(state.yaw), cosP = Math.cos(state.pitch);
+          for (let step = 1.0; step >= 0.25; step -= 0.15) {
+            const testX = pivot.x + sinY * cosP * (state.camDist * step);
+            const testZ = pivot.z + cosY * cosP * (state.camDist * step);
+            let blocked = false;
+            for (const c of colliders) {
+              if (c.maxY !== undefined && pivot.y > c.maxY) continue;
+              if (testX > c.minX + 0.1 && testX < c.maxX - 0.1 && testZ > c.minZ + 0.1 && testZ < c.maxZ - 0.1) {
+                blocked = true; break;
+              }
+            }
+            if (!blocked) { targetDist = state.camDist * step; break; }
+            targetDist = state.camDist * 0.22;
+          }
+          const camX = pivot.x + sinY * cosP * targetDist;
+          const camZ = pivot.z + cosY * cosP * targetDist;
           const camGround = getGroundHeight(camX, camZ);
-          const camY = Math.max(camGround + 0.65, pivot.y - Math.sin(state.pitch) * state.camDist + 1.0);
+          const camY = Math.max(camGround + 0.65, pivot.y - Math.sin(state.pitch) * targetDist + 1.0);
           if (snapCamNextFrame) {
             camera.position.set(camX, camY, camZ);
             snapCamNextFrame = false;
@@ -2237,8 +2389,16 @@
       if (rainDrops.visible) {
         const rp = rainGeo.attributes.position.array;
         for (let i = 0; i < rainCount; i++) {
-          rp[i * 3 + 1] -= dt * 52;
-          if (rp[i * 3 + 1] < 0) rp[i * 3 + 1] = 88;
+          const idx6 = i * 6;
+          rp[idx6 + 1] -= dt * 64;
+          rp[idx6] -= dt * 8;
+          if (rp[idx6 + 1] < 0) {
+            rp[idx6] = (Math.random() - 0.5) * 160;
+            rp[idx6 + 1] = 86 + Math.random() * 14;
+          }
+          rp[idx6 + 3] = rp[idx6] - 0.45;
+          rp[idx6 + 4] = rp[idx6 + 1] - 3.6;
+          rp[idx6 + 5] = rp[idx6 + 2];
         }
         rainGeo.attributes.position.needsUpdate = true;
         rainDrops.position.set(state.pos.x, 0, state.pos.z);
@@ -2281,6 +2441,14 @@
         const targetCarSpeed = shouldStop ? 0 : c.baseSpeed;
         const ease = shouldStop ? 7.5 : 3.2;
         c.speed += (targetCarSpeed - c.speed) * (1 - Math.exp(-ease * dt));
+        // Realistic brake-light glow when stopping for pedestrians or traffic!
+        if (c.tailMeshes) {
+          c.tailMeshes.forEach((tm) => {
+            if (tm.material && 'emissiveIntensity' in tm.material) {
+              tm.material.emissiveIntensity = shouldStop ? 3.2 : 1.0;
+            }
+          });
+        }
         c.group.position.x += c.dir * c.speed * dt;
         const worldX = c.homeX + c.group.position.x;
         if (c.dir > 0 && worldX > 135) c.group.position.x -= 270;
