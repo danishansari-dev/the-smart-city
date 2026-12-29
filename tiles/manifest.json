@@ -1,0 +1,18 @@
+{
+  "crs": "EPSG:32643",
+  "world_origin_path": "data/world_origin.json",
+  "tiles": [
+    {
+      "id": "E704_N3154",
+      "origin_utm": [704000, 3154000],
+      "lod1": "tiles/E704_N3154_lod1.meshopt.glb",
+      "lod2": "tiles/E704_N3154_lod2.meshopt.glb"
+    },
+    {
+      "id": "E704_N3153",
+      "origin_utm": [704000, 3153000],
+      "lod1": "tiles/E704_N3153_lod1.meshopt.glb",
+      "lod2": "tiles/E704_N3153_lod2.meshopt.glb"
+    }
+  ]
+}

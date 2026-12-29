@@ -229,7 +229,12 @@
     renderer.toneMappingExposure = 1.02;
     document.getElementById('canvas-wrap').appendChild(renderer.domElement);
 
-    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 950);
+    const urlParams = new URLSearchParams(location.search);
+    const ENABLE_GIS = urlParams.has('gis');
+    const GIS_LOD = urlParams.get('gis') === 'lod2' ? 'lod2' : 'lod1';
+    const ENABLE_DEBUG = urlParams.has('debug');
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, ENABLE_GIS ? 5000 : 950);
 
     // Real-time IBL environment reflections so every glass tower, chrome fin & car truly sparkles!
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -273,7 +278,9 @@
         }
       `,
     });
-    scene.add(new THREE.Mesh(skyGeo, skyMat));
+    const skyDomeMesh = new THREE.Mesh(skyGeo, skyMat);
+    if (ENABLE_GIS) skyDomeMesh.scale.setScalar(5.0);
+    scene.add(skyDomeMesh);
 
     // Balanced lighting rigs with Day / Sunset / Night presets
     const hemiLight = new THREE.HemisphereLight(0xbcd4ff, 0x5c4f44, 1.15);
@@ -402,12 +409,13 @@
     const discCanvas = document.createElement('canvas');
     discCanvas.width = 256; discCanvas.height = 256;
     const discCtx = discCanvas.getContext('2d');
+    const SKY_SCALE = ENABLE_GIS ? 5.0 : 1.0;
     const discTex = new THREE.CanvasTexture(discCanvas);
     discTex.colorSpace = THREE.SRGBColorSpace;
     const discMat = new THREE.SpriteMaterial({ map: discTex, transparent: true, fog: false, depthWrite: false });
     const skyDisc = new THREE.Sprite(discMat);
-    skyDisc.position.set(-45, 34, -270);
-    skyDisc.scale.set(78, 78, 1);
+    skyDisc.position.set(-45 * SKY_SCALE, 34 * SKY_SCALE, -270 * SKY_SCALE);
+    skyDisc.scale.set(78 * SKY_SCALE, 78 * SKY_SCALE, 1);
     scene.add(skyDisc);
 
     function paintSkyDisc(cfg) {
@@ -430,8 +438,8 @@
       }
       discCtx.restore();
       discTex.needsUpdate = true;
-      skyDisc.position.y = cfg.y;
-      skyDisc.scale.set(cfg.size, cfg.size, 1);
+      skyDisc.position.y = cfg.y * SKY_SCALE;
+      skyDisc.scale.set(cfg.size * SKY_SCALE, cfg.size * SKY_SCALE, 1);
     }
     paintSkyDisc(TIME_MODES.sunset.disc);
 
@@ -593,6 +601,7 @@
       sp.userData.speed = 1.4 + (i % 4) * 0.65;
       cloudGroup.add(sp);
     }
+    if (ENABLE_GIS) cloudGroup.scale.setScalar(3.5);
     scene.add(cloudGroup);
 
     // Crisp diagonal falling Monsoon rain streaks (LineSegments — looks like real Gurgaon rain!)
@@ -640,7 +649,7 @@
     scene.add(horizonGroup);
 
     // Real illuminated Rapid Metro Station concourse signage + glass facade panels (north & south faces!)
-    function addStationSignBoard(x, y, z, rotY) {
+    function addStationSignBoard(x, y, z, rotY, width = 28, height = 2.8) {
       const sc = document.createElement('canvas');
       sc.width = 1024; sc.height = 192;
       const sctx = sc.getContext('2d');
@@ -667,9 +676,9 @@
       sctx.fillText('DLF CYBER HUB SKYWALK  •  PLATFORM 1 & 2', 150, 136);
       const stex = new THREE.CanvasTexture(sc);
       stex.colorSpace = THREE.SRGBColorSpace;
-    // Concourse centered at X=45, Z=+52, depth=13.5 — shifted slightly east (+X) & sized cleanly clear of skywalk deck!
+    // North face spans X=[24.0..42.3] west of skywalk deck (X=[42.45..47.55]); south face has no skywalk
     const smesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(30, 2.8),
+      new THREE.PlaneGeometry(width, height),
       new THREE.MeshBasicMaterial({ map: stex, toneMapped: false })
     );
     smesh.position.set(x, y, z);
@@ -677,9 +686,9 @@
     smesh.name = 'Station_ConcourseSign';
     scene.add(smesh);
     }
-    // Concourse centered at X=45, Z=+52, depth=13.5 (north face Z=45.2, south face Z=58.8)
-    addStationSignBoard(49, 7.1, 45.12, Math.PI);
-    addStationSignBoard(49, 7.1, 58.88, 0);
+    // Concourse centered at X=45, Z=+52, size=42x3.6x13.5 (north face Z=45.25, south face Z=58.75)
+    addStationSignBoard(33.2, 7.1, 45.12, Math.PI, 17.0, 2.8);
+    addStationSignBoard(45.0, 7.1, 58.88, 0, 28.0, 2.8);
 
     // Studio-grade Web Audio Synthwave Engine (original MIT-clean: Em–C–D–B 118 BPM groove + compressor + stereo echo!)
     let audioCtx = null, musicGain = null, compNode = null, musicTimer = null, musicOn = false, userMuted = false;
@@ -842,6 +851,27 @@
     window.addEventListener('pointerdown', autoUnlock);
     window.addEventListener('keydown', autoUnlock);
 
+    let gisGroundMat = null;
+    if (ENABLE_GIS) {
+      horizonGroup.visible = false;
+      gisGroundMat = new THREE.MeshBasicMaterial({ color: 0x1e2430, depthWrite: true });
+      const gisApron = new THREE.Mesh(new THREE.CircleGeometry(2400, 32), gisGroundMat);
+      gisApron.rotation.x = -Math.PI / 2;
+      gisApron.position.y = -0.08;
+      gisApron.receiveShadow = false;
+      gisApron.castShadow = false;
+      gisApron.name = 'GIS_GroundApron';
+      scene.add(gisApron);
+      // Subtle required ODbL attribution strip visible strictly under ?gis=1
+      const gisAttr = document.createElement('div');
+      gisAttr.id = 'gis-attribution';
+      gisAttr.style.cssText =
+        'position:fixed;right:12px;bottom:68px;z-index:18;pointer-events:none;font:500 10px/1.2 system-ui,sans-serif;' +
+        'color:rgba(226,232,240,0.92);background:rgba(15,23,42,0.72);border-radius:6px;padding:3px 8px;';
+      gisAttr.textContent = 'GIS Data: © Overture Maps · © OpenStreetMap · Google Open Buildings 2.5D (ODbL)';
+      document.body.appendChild(gisAttr);
+    }
+
     function applyTimeMode(key) {
       const m = TIME_MODES[key];
       skyMat.uniforms.topColor.value.setHex(m.top);
@@ -849,7 +879,8 @@
       skyMat.uniforms.horizonColor.value.setHex(m.horizon);
       scene.background.setHex(m.mid);
       scene.fog.color.setHex(m.fog);
-      scene.fog.density = m.fogDensity;
+      scene.fog.density = ENABLE_GIS ? m.fogDensity * 0.30 : m.fogDensity;
+      if (gisGroundMat) gisGroundMat.color.setHex(m.hemiGround);
       hemiLight.color.setHex(m.hemiSky);
       hemiLight.groundColor.setHex(m.hemiGround);
       hemiLight.intensity = m.hemiInt;
@@ -1571,6 +1602,17 @@
             }
           }
 
+          // Shift the single NH-48 median lamp at X=34 east beside the skywalk so the Rapid Metro sign is 100% clear
+          if (obj.name === 'LampPole_34' || obj.name === 'LampArm_34' || obj.name === 'LampLED_N_34' || obj.name === 'LampLED_S_34') {
+            obj.position.x += 9.0;
+          }
+
+          // Hide fake distant Skyline_ ring nodes strictly when ?gis=1 pilot tiles replace them
+          if (ENABLE_GIS && obj.name.startsWith('Skyline_')) {
+            obj.visible = false;
+            skylineHiddenCount++;
+          }
+
           // Tag moving Rapid Metro train meshes
           if (obj.name.startsWith('MetroCar_') || obj.name.startsWith('MetroBellow_') || obj.name.startsWith('Metro_Head') || obj.name.startsWith('Metro_Tail')) {
             metroParts.push(obj);
@@ -1658,7 +1700,7 @@
       amphi:   { pos: [11, 0.25, 8.8],  yaw: 0, pitch: -0.06 },
       shops:   { pos: [-1.2, 0.25, 8.5], yaw: 0.48, pitch: -0.04 },
       road:    { pos: [-14, 0.20, 16.9], yaw: -1.32, pitch: -0.02 },
-      metro:   { pos: [34, 0.20, 44.5], yaw: Math.PI - 0.35, pitch: 0.14 },
+      metro:   { pos: [33.2, 0.20, 16.9], yaw: Math.PI, pitch: 0.16 },
       gateway: { pos: [-38, 0.20, 16.8], yaw: -0.24, pitch: 0.28 },
     };
     let snapCamNextFrame = true;
@@ -1671,10 +1713,13 @@
       camDist: 5.6,
       firstPerson: false,
       planeMode: false,
-      planeSpeed: 0.0,
-      planeThrottle: 0.0,
+      planeSpeed: 28.0,
+      planeThrottle: 28.0,
+      planeYawRate: 0.0,
+      planeClimbRate: 0.0,
       planeBank: 0.0,
       planePitch: 0.0,
+      planeCamY: null,
       onGround: true,
       walkPhase: 0,
       charYaw: 0,
@@ -1687,7 +1732,7 @@
 
     function renderControlsBar() {
       if (state.planeMode) {
-        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>↑</kbd>/<kbd>↓</kbd> Alt</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
+        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
       } else {
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
       }
@@ -1710,9 +1755,12 @@
         state.pos.set(11, Math.max(46, state.pos.y + 38), 64);
         state.yaw = 0.08;
         state.charYaw = 0.08;
-        state.pitch = -0.22;
-        state.planeSpeed = 0;
-        state.planeThrottle = 0;
+        state.pitch = -0.18;
+        state.planeThrottle = 28.0;
+        state.planeSpeed = 28.0;
+        state.planeYawRate = 0.0;
+        state.planeClimbRate = 0.0;
+        state.planeCamY = state.pos.y + 4.0;
         state.camDist = 11.5;
         btnPlane.textContent = '🚶 Walk Mode';
         btnPlane.classList.add('primary');
@@ -1864,7 +1912,7 @@
     // Input listeners
     const keys = {};
     window.addEventListener('keydown', (e) => {
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.code)) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'AltLeft', 'AltRight'].includes(e.code)) {
         e.preventDefault();
       }
       keys[e.code] = true;
@@ -1953,7 +2001,7 @@
         desc: 'Elevated concrete viaduct and curved glass station connecting NH-48 commuters directly into DLF CyberHub.',
         secLabel: 'Transit Highlights',
         tenants: ['Rapid Metro Line', 'CyberHub Skywalk Bridge', 'Elevator Landing', 'NH-48 Access'],
-        visit: { pos: [26, 0.05, 44.0], yaw: 0.35, pitch: 0.14 },
+        visit: { pos: [33.2, 0.20, 16.9], yaw: Math.PI, pitch: 0.16 },
       },
     };
 
@@ -2054,9 +2102,9 @@
     });
     renderer.domElement.addEventListener('wheel', (e) => {
       if (state.planeMode) {
-        // Git City-style scroll throttle: scroll up speeds up, scroll down slows to 0 hover!
-        state.planeThrottle = THREE.MathUtils.clamp((state.planeThrottle || 0) * Math.exp(-e.deltaY * 0.0025), 0, 52);
-        if (state.planeThrottle < 3 && e.deltaY > 0) state.planeThrottle = 0;
+        // Persistent cruise throttle: scroll up accelerates, scroll down eases down to hover (0)
+        state.planeThrottle = THREE.MathUtils.clamp((state.planeThrottle || 0) * Math.exp(-e.deltaY * 0.0025), 0, 58);
+        if (state.planeThrottle < 4 && e.deltaY > 0) state.planeThrottle = 0;
         if (state.planeThrottle === 0 && e.deltaY < 0) state.planeThrottle = 10;
       } else {
         state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.008, 2.2, 22.0);
@@ -2084,11 +2132,13 @@
       e.currentTarget.blur();
     });
 
-    document.querySelectorAll('[data-tp]').forEach((btn) => {
+    const tpBtns = document.querySelectorAll('[data-tp]');
+    tpBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         if (state.planeMode) togglePlaneMode();
         const t = teleports[btn.dataset.tp];
         if (!t) return;
+        tpBtns.forEach((b) => b.classList.toggle('primary', b === btn));
         state.pos.set(...t.pos);
         state.yaw = t.yaw;
         state.charYaw = t.yaw;
@@ -2146,74 +2196,186 @@
       return [x, z];
     }
 
+    const loadedTileIds = [];
+    let skylineHiddenCount = 0;
+
+    // Optional GIS multi-tile pilot (?gis=1 or ?gis=lod2) — strictly zero impact on default production loads
+    if (ENABLE_GIS) {
+      (async () => {
+        try {
+          const [{ MeshoptDecoder }, origin, manifest] = await Promise.all([
+            import('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/meshopt_decoder.module.js'),
+            fetch('data/world_origin.json').then((r) => r.json()),
+            fetch('tiles/manifest.json').then((r) => r.json()),
+          ]);
+          await MeshoptDecoder.ready;
+          const gisLoader = new GLTFLoader();
+          gisLoader.setMeshoptDecoder(MeshoptDecoder);
+
+          const [E0, N0] = [origin.primary_anchor.easting, origin.primary_anchor.northing];
+          const [tx, tz] = origin.gis_to_hero_transform.translate_three_xz;
+          const yawRad = THREE.MathUtils.degToRad(origin.gis_to_hero_transform.yaw_deg_ccw);
+          const gisRoot = new THREE.Group();
+          gisRoot.name = 'GIS_Root';
+          gisRoot.position.set(tx, 0, tz);
+          gisRoot.rotation.y = yawRad;
+          scene.add(gisRoot);
+
+          await Promise.all(
+            manifest.tiles.map(
+              (tile) =>
+                new Promise((resolve) => {
+                  const url = tile[GIS_LOD] || tile.lod1;
+                  gisLoader.load(
+                    url,
+                    (gltf) => {
+                      const tileScene = gltf.scene;
+                      tileScene.name = `GIS_Tile_${tile.id}_${GIS_LOD}`;
+                      tileScene.position.set(tile.origin_utm[0] - E0, 0, -(tile.origin_utm[1] - N0));
+                      tileScene.traverse((obj) => {
+                        if (obj.isMesh) {
+                          obj.castShadow = false;
+                          obj.receiveShadow = false;
+                          obj.frustumCulled = true;
+                        }
+                      });
+                      gisRoot.add(tileScene);
+                      loadedTileIds.push(tile.id);
+                      resolve();
+                    },
+                    undefined,
+                    (err) => {
+                      console.error('GIS tile failed:', tile.id, err);
+                      resolve();
+                    }
+                  );
+                })
+            )
+          );
+        } catch (err) {
+          console.error('GIS pilot loader error:', err);
+        }
+      })();
+    }
+
+    // Read-only telemetry hook (?debug=1 or ?gis=1) + lightweight corner HUD when ?debug=1
+    let smoothedFps = 0;
+    let lastDebugUpdate = 0;
+    let debugHud = null;
+    if (ENABLE_DEBUG) {
+      renderer.info.autoReset = false;
+      debugHud = document.createElement('div');
+      debugHud.id = 'debug-hud';
+      debugHud.style.cssText =
+        'position:fixed;right:12px;bottom:94px;z-index:20;pointer-events:none;font:600 11px/1.4 ui-monospace,monospace;' +
+        'color:#e2e8f0;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.4);border-radius:8px;padding:6px 10px;';
+      document.body.appendChild(debugHud);
+    }
+    if (ENABLE_DEBUG || ENABLE_GIS) {
+      window.__TSC_DEBUG__ = {
+        snapshot: () => ({
+          gisEnabled: ENABLE_GIS,
+          gisLod: GIS_LOD,
+          gisTilesLoaded: [...loadedTileIds],
+          fps: Number(smoothedFps.toFixed(1)),
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          cameraPos: [Number(camera.position.x.toFixed(2)), Number(camera.position.y.toFixed(2)), Number(camera.position.z.toFixed(2))],
+          skylineHiddenCount,
+        }),
+      };
+    }
+
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
+      if (dt > 0) smoothedFps = smoothedFps === 0 ? 1 / dt : smoothedFps * 0.92 + (1 / dt) * 0.08;
 
       if (state.planeMode) {
-        // Intuitive mini-jet flight controller over DLF Cyber City!
-        // ArrowUp / ArrowDown directly climb & descend (just like requested!)
+        // Git City-inspired clean-room flight mechanics:
+        // W / ArrowUp = Climb | S / ArrowDown = Dive | A/D/Left/Right = Turn | Scroll = Cruise Throttle | Shift = Boost | Alt/Q = Brake
+        const TURN_RATE = 1.9;
+        const CLIMB_RATE = 38;
+        const DEFAULT_CRUISE = 28;
         const turnInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
-        const turbo = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.85 : 1.0;
-        const thrustInput = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-        const climbUp = keys['ArrowUp'] || keys['KeyE'] || keys['Space'] || keys['KeyR'] || keys['PageUp'];
-        // Avoid Ctrl+W closing the browser tab while flying!
-        const climbDown = keys['ArrowDown'] || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['PageDown'];
-        const climbInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
+        const climbUp = keys['KeyW'] || keys['ArrowUp'] || keys['KeyE'] || keys['PageUp'];
+        const climbDown = keys['KeyS'] || keys['ArrowDown'] || keys['PageDown'];
+        const altInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
+        const boosting = keys['ShiftLeft'] || keys['ShiftRight'];
+        const braking = keys['AltLeft'] || keys['AltRight'] || keys['KeyQ'];
 
-        const expTurn = 1 - Math.exp(-9.5 * dt);
-        const expClimb = 1 - Math.exp(-6.5 * dt);
-        state.charYaw += turnInput * dt * 1.5;
-        if (!dragging) {
-          // Shortest-arc camera yaw follow even in pointer lock (zero overshoot!)
-          const yawDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
-          state.yaw += yawDiff * (1 - Math.exp(-6.5 * dt));
-        }
-        // Release W/S -> gracefully decelerates to 0 (hover!) to inspect/click buildings easily!
-        // Hold W to fly forward, S to brake/reverse gently, or scroll wheel for persistent cruise throttle.
-        const targetSpeed = thrustInput > 0 ? 46 * turbo : (thrustInput < 0 ? -12 : (state.planeThrottle || 0));
-        if (thrustInput < 0) state.planeThrottle = 0;
-        const speedEase = Math.abs(targetSpeed) > Math.abs(state.planeSpeed) ? 2.8 : 4.2;
+        // Smooth eased yaw rate driving symmetric wing bank
+        const yawTarget = turnInput * TURN_RATE;
+        state.planeYawRate += (yawTarget - state.planeYawRate) * (1 - Math.exp(-7.0 * dt));
+        state.charYaw += state.planeYawRate * dt;
+
+        // Persistent cruise speed with temporary Shift boost / Alt-Q brake
+        const baseCruise = state.planeThrottle;
+        const targetSpeed = baseCruise * (braking ? 0.30 : (boosting ? 1.85 : 1.0));
+        const speedEase = targetSpeed > state.planeSpeed ? 2.6 : 4.2;
         state.planeSpeed += (targetSpeed - state.planeSpeed) * (1 - Math.exp(-speedEase * dt));
-        if (thrustInput === 0 && state.planeThrottle === 0 && Math.abs(state.planeSpeed) < 0.25) state.planeSpeed = 0;
+        if (baseCruise === 0 && !boosting && state.planeSpeed < 0.25) state.planeSpeed = 0;
+
+        // sqrt(speed)-scaled climb rate eased smoothly (hovering plane still climbs cleanly)
+        const climbScale = Math.max(0.6, Math.sqrt(Math.max(1, state.planeSpeed) / DEFAULT_CRUISE));
+        const climbTarget = altInput * CLIMB_RATE * climbScale;
+        state.planeClimbRate += (climbTarget - state.planeClimbRate) * (1 - Math.exp(-6.0 * dt));
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
-        const nextY = THREE.MathUtils.clamp(state.pos.y + climbInput * 34 * dt, 6, 180);
+        let nextY = state.pos.y + state.planeClimbRate * dt;
+        if (nextY <= 8 || nextY >= 190) state.planeClimbRate = 0;
+        nextY = THREE.MathUtils.clamp(nextY, 8, 190);
         const [px, pz] = resolveCollisions(state.pos.x + fx * state.planeSpeed * dt, state.pos.z + fz * state.planeSpeed * dt, nextY, 2.6, true);
         state.pos.x = px;
         state.pos.z = pz;
         state.pos.y = nextY;
 
-        state.planeBank += (turnInput * 0.52 - state.planeBank) * expTurn;
-        state.planePitch += (climbInput * 0.36 - state.planePitch) * expClimb;
+        // Smooth bank (roll) from yawRate & nose pitch from altInput in YXZ order
+        const targetBank = -(state.planeYawRate / TURN_RATE) * 0.55;
+        state.planeBank += (targetBank - state.planeBank) * (1 - Math.exp(-5.0 * dt));
+        const targetPitch = altInput * 0.70;
+        state.planePitch += (targetPitch - state.planePitch) * (1 - Math.exp(-6.0 * dt));
 
         plane.root.position.copy(state.pos);
+        plane.root.rotation.order = 'YXZ';
         plane.root.rotation.set(0, state.charYaw, 0);
+        plane.model.rotation.order = 'YXZ';
         plane.model.rotation.set(state.planePitch, 0, state.planeBank);
 
-        // Pulse twin jet cones & blinking wingtip beacons
-        const pulse = 0.85 + Math.sin(clock.elapsedTime * 28) * 0.18 + (thrustInput > 0 ? 0.55 : 0);
+        // Twin jet cone pulse + wingtip beacons
+        const speedK = THREE.MathUtils.clamp((state.planeSpeed / Math.max(8, baseCruise) - 1.1) / 0.75, 0, 1);
+        const pulse = 0.85 + Math.sin(clock.elapsedTime * 28) * 0.18 + speedK * 0.7;
         plane.jets.forEach((j) => { j.scale.set(1, pulse, 1); });
         const blink = Math.sin(clock.elapsedTime * 6) > 0.2;
         plane.lTip.visible = blink;
         plane.rTip.visible = blink;
 
-        // Dynamic FOV kick on turbo boost (only update projection matrix when changed!)
-        const targetFov = (thrustInput > 0 && turbo > 1.2) ? 74 : (thrustInput > 0 ? 67 : 62);
+        // Dynamic FOV kick & faint boost shake
+        const targetFov = 62 + 12 * speedK;
         if (Math.abs(targetFov - camera.fov) > 0.05) {
           camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-4.5 * dt));
           camera.updateProjectionMatrix();
         }
 
-        // Zero-overshoot angle + height chase camera (never lags behind high-speed flight!)
-        const camArm = state.camDist * (thrustInput > 0 && turbo > 1.2 ? 1.12 : 1.0);
-        const shake = (thrustInput > 0 && turbo > 1.2) ? Math.sin(clock.elapsedTime * 39) * 0.10 : 0;
-        const camX = state.pos.x + Math.sin(state.yaw) * Math.cos(state.pitch) * camArm;
-        const camY = Math.max(6.0, state.pos.y - Math.sin(state.pitch) * camArm + 2.8) + shake;
-        const camZ = state.pos.z + Math.cos(state.yaw) * Math.cos(state.pitch) * camArm;
-        camera.position.set(camX, camY, camZ);
-        camera.lookAt(state.pos.x + fx * 6, state.pos.y + 1.4, state.pos.z + fz * 6);
+        // Fixed-arm chase camera: smooth ONLY yaw (shortest-arc) and height lag so it never overshoots speed!
+        if (!dragging) {
+          const yawDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
+          state.yaw += yawDiff * (1 - Math.exp(-6.0 * dt));
+        }
+        if (state.planeCamY === null) state.planeCamY = state.pos.y + 4.0;
+        state.planeCamY += (state.pos.y + 4.0 - state.planeCamY) * (1 - Math.exp(-4.5 * dt));
+        const camArm = state.camDist * (1 + 0.12 * speedK);
+        const shakeX = speedK > 0.05 ? Math.sin(clock.elapsedTime * 37.1) * 0.12 * speedK : 0;
+        const shakeY = speedK > 0.05 ? Math.sin(clock.elapsedTime * 41.3 + 1.7) * 0.08 * speedK : 0;
+        camera.position.set(
+          state.pos.x + Math.sin(state.yaw) * camArm + shakeX,
+          Math.max(8.0, state.planeCamY) + shakeY,
+          state.pos.z + Math.cos(state.yaw) * camArm
+        );
+        camera.lookAt(state.pos.x + fx * 8, state.pos.y + 1.8, state.pos.z + fz * 8);
       } else {
         // Compute camera-relative walking vector
         forward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
@@ -2460,7 +2622,14 @@
         ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m`
         : detectZone(state.pos.x, state.pos.z);
       drawMinimap();
+      if (ENABLE_DEBUG) renderer.info.reset();
       composer.render();
+      if (debugHud && performance.now() - lastDebugUpdate > 250) {
+        lastDebugUpdate = performance.now();
+        debugHud.textContent =
+          `FPS ${smoothedFps.toFixed(0)} | Calls ${renderer.info.render.calls} | Tris ${renderer.info.render.triangles}` +
+          (ENABLE_GIS ? ` | GIS ${GIS_LOD}:${loadedTileIds.length}` : '');
+      }
     }
 
     animate();

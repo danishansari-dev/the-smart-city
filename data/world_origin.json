@@ -1,0 +1,37 @@
+{
+  "crs": "EPSG:32643",
+  "tile_size_m": 1000,
+  "utm_grid_origin": {
+    "description": "SW corner of pilot 1km tile (floor(E/1000)*1000, floor(N/1000)*1000)",
+    "easting": 704000,
+    "northing": 3154000
+  },
+  "primary_anchor": {
+    "name": "Rapid Metro Cyber City",
+    "lat": 28.49807,
+    "lon": 77.089257,
+    "easting": 704493.59,
+    "northing": 3154157.6,
+    "hero_local_three_xz": [
+      45.0,
+      52.0
+    ]
+  },
+  "gis_to_hero_transform": {
+    "scale": 1.0,
+    "yaw_deg_ccw": 120.9586,
+    "translate_three_xz": [
+      45.0,
+      52.0
+    ],
+    "fit_method": "spine_station_gateway",
+    "rmse_m": 331.34,
+    "max_residual_m": 525.71,
+    "note_compression": "Hero scene is ~3x artistically compressed vs real Cyber City; GIS tiles remain strictly scale=1.0, yaw=0."
+  },
+  "axes": {
+    "gis_blender": "+X East, +Y North, +Z Up",
+    "gis_three": "+X East, +Y Up, -Z North",
+    "runtime_note": "Keep GIS tiles yaw=0; apply gis_to_hero_transform to gisRoot in Three.js."
+  }
+}

@@ -41,12 +41,38 @@ Our goal is to build the most **visually faithful, open-source 3D street & sky e
 - [ ] Better **third-person camera smoothing** & mobile touch joystick support
 - [ ] Subtle environmental audio (distant traffic hum, metro swoosh, breeze at high altitude)
 
-### Phase 4 — Scaling Across Delhi–Gurugram (NCR) *(Hybrid OpenStreetMap Architecture)*
+### Phase 4 — Scaling Across Delhi–Gurugram (NCR) *(Hybrid OpenStreetMap & Overture Architecture)*
 - [x] Regional corridor blueprint: [`data/delhi_gurugram_corridor.json`](data/delhi_gurugram_corridor.json) (11 core districts from DLF Cyber City to Connaught Place & India Gate)
 - [x] Open-source Overpass tile fetcher: [`scripts/fetch_osm_tile.py`](scripts/fetch_osm_tile.py) (`python scripts/fetch_osm_tile.py cyber-city`)
+- [x] Run and validate pilot `1km × 1km` tile (`cyber-city`) — saved [`data/tiles/cyber-city.json`](data/tiles/cyber-city.json) (**785 buildings, 467 roads, 3 stations**; height tags: 2 `osm:height`, 15 `osm:levels`, 768 `default` — confirming Overture/Google 2.5D height fallback is essential)
 - [ ] Generate real **road & building footprint base tiles** (`1km × 1km` chunks) across NH-48, Golf Course Road, Yellow Line & Central Delhi
-- [ ] Stream `.glb` district tiles dynamically so the browser stays smooth at 60 FPS
+- [ ] Stream `.glb` / 3D Tiles dynamically (evaluate [`3DTilesRendererJS`](https://github.com/NASA-AMMOS/3DTilesRendererJS) first) so the browser stays smooth at 60 FPS
 - [ ] Community-contributed hero districts: **Ambience Mall**, **DLF Cyber Park**, **MG Road**, **Horizon Center**, **Sector 29**, **Aerocity / IGI T3**, **Qutub Minar**, **India Gate**, and **Connaught Place**
+
+#### Delhi–Gurugram GIS Data Sources
+| Need | Primary Open Source | Key Caveats |
+|---|---|---|
+| **Building Footprints** | [Overture Buildings](https://docs.overturemaps.org/guides/buildings/) | ODbL share-alike; ML-derived outlines may need manual cleanup on hero buildings |
+| **Building Heights** | OSM `height` / `building:levels`, Overture, then [Google Open Buildings 2.5D](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1) | Expect missing tags; 2.5D raster has ~4m effective resolution, stops at 2023, and caps at 100m |
+| **Roads, Metro & Landmarks** | OSM (Geofabrik extract or Overpass API) | Manually review elevated viaducts/flyovers (`layer` and `bridge` tags) |
+| **Metro Stops & Routes** | [Delhi Open Transit Data (GTFS)](https://otd.delhi.gov.in/) | Verify coverage for Gurugram Rapid Metro |
+| **Terrain** | Copernicus DEM GLO-30 | 30m surface model (DSM) — buildings and tree canopy leak into elevations |
+| **Facades & Signage** | Original contributor photos first, then [Mapillary](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) | Mapillary imagery is CC-BY-SA (attribution required; derived textures stay share-alike) |
+
+> **Source restriction:** Do **not** trace or extract data from Google Street View, Google Earth, or Google 3D Tiles — their terms prohibit creating an open dataset from them.
+
+#### Recommended 6-Step Tile Pipeline
+1. **Ingest:** Download building footprints via Overture (`overturemaps download --bbox=76.65,28.20,77.35,28.89 -f geoparquet --type=building -o buildings.parquet`).
+2. **Clean & Tile:** Use GeoPandas or DuckDB, reproject to UTM 43N (`EPSG:32643`), cut into `1km × 1km` tiles, and assign each building to one tile by centroid.
+3. **Height Fallback Chain:** Surveyed OSM `height` → `building:levels × 3.2m` → Overture height → Google 2.5D raster → building-type default. Record `height_source` on every building.
+4. **Generate (Headless Blender `bpy`):** Build 3 LOD tiers — plain footprint extrusions, procedural facades using a shared texture atlas, and hand-modelled hero landmarks.
+5. **Compress:** Export `.glb` and optimize with `gltf-transform` using **Meshopt** + **KTX2** texture compression.
+6. **Render & Stream:** Test [`3DTilesRendererJS`](https://github.com/NASA-AMMOS/3DTilesRendererJS) before building a custom tile loader; keep coordinates local to each tile to prevent jitter and instance repeated windows, poles, and trees.
+
+#### Hosting, Licensing & Compliance
+- **Cloudflare Pages + R2 Split:** Delhi + Gurugram alone covers ~2,700 km² (~2,700 tiles), and full NCR is much larger. Because Cloudflare Pages Free caps deployments at **20,000 files / 25 MiB per file** ([Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/index.md)), keep the web app on **Cloudflare Pages** and serve generated 3D tiles from **Cloudflare R2**.
+- **License Separation:** Keep code (**MIT**), map geometry/data (**ODbL**), and street-level photo textures (**CC-BY-SA**) clearly separated in the repository with proper attribution.
+- **India Geospatial Guidelines:** Follow [Survey of India Geospatial Guidelines](https://onlinemaps.surveyofindia.gov.in/GeospatialGuidelines.aspx) — street-view surveys are restricted to Indian entities, drone flights require airspace checks (much of Delhi is restricted), blur faces and license plates in reference photos, and verify trademark considerations for real-world brand signage as the project grows.
 
 ---
 
