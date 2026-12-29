@@ -306,6 +306,8 @@ def main() -> int:
     parser.add_argument("--out-dir", default="tiles")
     parser.add_argument("--skip-overpass", action="store_true", help="Skip live Overpass query and use cached/pilot OSM heights only")
     parser.add_argument("--check-restricted-only", action="store_true", help="Only evaluate restricted-zone guard on requested tiles")
+    parser.add_argument("--cache-tag", default="3x3_cybercity", help="Cache filename tag inside data/cache/")
+    parser.add_argument("--infra-cache", default=None, help="Optional alternate OSM infra JSON path")
     args = parser.parse_args()
 
     out_dir = ROOT / args.out_dir
@@ -363,9 +365,9 @@ def main() -> int:
     bbox_wgs = (min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners))
 
     # 1-3. Cached source fetches
-    ov_path = CACHE_DIR / "overture_3x3_cybercity.parquet"
-    osm_h_path = CACHE_DIR / "osm_heights_3x3.json"
-    tif_path = CACHE_DIR / "ob25d_2023_3x3_cybercity.tif"
+    ov_path = CACHE_DIR / f"overture_{args.cache_tag}.parquet"
+    osm_h_path = CACHE_DIR / f"osm_heights_{args.cache_tag}.json"
+    tif_path = CACHE_DIR / f"ob25d_2023_{args.cache_tag}.tif"
 
     fetch_overture_cached(bbox_wgs, ov_path)
     if args.skip_overpass:
@@ -508,15 +510,16 @@ def main() -> int:
                     "holes_xy": holes_xy,
                 })
 
-    # Load cached 3x3 OSM infrastructure (roads, parks, flyovers, Rapid Metro viaducts)
+    # Load cached OSM infrastructure (roads, parks, flyovers, Rapid Metro viaducts)
+    infra_path = (ROOT / args.infra_cache) if args.infra_cache else INFRA_CACHE_PATH
     infra_geoms = None
-    if INFRA_CACHE_PATH.exists():
+    if infra_path.exists():
         import sys as _sys
         if str(ROOT / "scripts") not in _sys.path:
             _sys.path.insert(0, str(ROOT / "scripts"))
         from infra_layers import clip_infra_for_tile, load_infra_geoms
-        infra_geoms = load_infra_geoms(INFRA_CACHE_PATH, to_utm)
-        print(f"[infra] Loaded cached {INFRA_CACHE_PATH.name} for road/park/flyover/metro clipping")
+        infra_geoms = load_infra_geoms(infra_path, to_utm)
+        print(f"[infra] Loaded cached {infra_path.name} for road/park/flyover/metro clipping")
 
     enriched_paths = []
     ring_stats = []

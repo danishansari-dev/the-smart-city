@@ -87,12 +87,27 @@ def load_utm_polygon(geojson_path: Path, to_utm: Transformer, policy_filter: str
     return polys
 
 
-def parse_infra(to_utm: Transformer) -> dict:
-    raw = json.loads(INFRA_CACHE.read_text(encoding="utf-8"))
+def detect_ring_bounds() -> tuple[float, float, float, float]:
+    """Compute active UTM ring bounds directly from built enriched tile JSONs."""
+    fps = sorted(ENRICHED_DIR.glob("*.enriched.json"))
+    if not fps:
+        return RING_BOUNDS_UTM
+    es, ns = [], []
+    for fp in fps:
+        d = json.loads(fp.read_text(encoding="utf-8"))
+        et, nt = float(d["tile_origin_utm"][0]), float(d["tile_origin_utm"][1])
+        ts = float(d.get("tile_size_m", 1000.0))
+        es.extend([et, et + ts])
+        ns.extend([nt, nt + ts])
+    return (min(es), min(ns), max(es), max(ns))
+
+
+def parse_infra(to_utm: Transformer, infra_path: Path, ring_bounds: tuple[float, float, float, float]) -> dict:
+    raw = json.loads(infra_path.read_text(encoding="utf-8"))
     parks: list[Polygon] = []
     road_bufs_all: list[Polygon] = []
     tier_roads: dict[int, list[tuple[LineString, float, bool]]] = {0: [], 1: [], 2: []}
-    ring_box = box(*RING_BOUNDS_UTM)
+    ring_box = box(*ring_bounds)
 
     for el in raw.get("elements", []):
         if el.get("type") != "way":
@@ -180,22 +195,29 @@ def load_buildings_and_beacons(e0: float, n0: float) -> tuple[list[Polygon], lis
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--infra-cache", default=None, help="Optional OSM infra JSON path")
+    args = ap.parse_args()
+    infra_path = (ROOT / args.infra_cache) if args.infra_cache else INFRA_CACHE
+    ring_bounds = detect_ring_bounds()
+
     to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
     origin = json.loads(WORLD_ORIGIN.read_text(encoding="utf-8"))
     e0 = float(origin["primary_anchor"]["easting"])
     n0 = float(origin["primary_anchor"]["northing"])
-    print(f"[env_scatter] anchor_utm=({e0:.2f}, {n0:.2f})")
+    print(f"[env_scatter] anchor_utm=({e0:.2f}, {n0:.2f}) bounds={ring_bounds} infra={infra_path.name}")
 
     hero_polys = load_utm_polygon(HERO_MASK, to_utm)
     hero_union = unary_union(hero_polys) if hero_polys else Polygon()
     restr_polys = load_utm_polygon(RESTRICTED, to_utm, policy_filter="exclude_tile")
     restr_union = unary_union(restr_polys) if restr_polys else Polygon()
 
-    infra = parse_infra(to_utm)
+    infra = parse_infra(to_utm, infra_path, ring_bounds)
     bld_polys, beacons = load_buildings_and_beacons(e0, n0)
     bld_tree = STRtree(bld_polys) if bld_polys else None
     roads_union = infra["roads_union"]
-    ring_box = box(*RING_BOUNDS_UTM).buffer(-2.0)
+    ring_box = box(*ring_bounds).buffer(-2.0)
 
     rejected = {"hero": 0, "building": 0, "road": 0, "restricted": 0, "bounds": 0}
 
