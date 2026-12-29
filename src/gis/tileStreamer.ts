@@ -14,6 +14,7 @@ import {
 } from './gisMaterials';
 import { flyToLandmark, openInfoCard } from './landmarks';
 import { initGisTrafficStreams } from './gisTraffic';
+import { initGisRoadDetails } from './gisRoads';
 
 const gisTmpCam = new THREE.Vector3();
 
@@ -535,6 +536,7 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
       })();
 
       initGisTrafficStreams(gisRoot);
+      initGisRoadDetails(gisRoot);
     } catch (err) {
       console.error('[GIS] Tileset streamer init error:', err);
     }

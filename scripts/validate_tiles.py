@@ -227,6 +227,29 @@ def main() -> int:
             f"metro={len(tp.get('metro', []))} | stations={len(tp.get('stations', []))}"
         )
 
+    # Validate ring-wide road_details.json when present
+    rd_path = manifest_path.parent / "road_details.json"
+    if rd_path.exists():
+        rd_bytes = rd_path.stat().st_size
+        if rd_bytes > 120 * 1024:
+            errors.append(f"road_details.json: size {rd_bytes/1024:.1f} KB exceeds 120 KB cap")
+        rd = json.loads(rd_path.read_text(encoding="utf-8"))
+        for k in ("signals", "crosswalks", "gantries"):
+            for item in rd.get(k, []):
+                if any(not math.isfinite(float(v)) for v in item):
+                    errors.append(f"road_details.json {k}: non-finite coordinate")
+                    break
+        for seg in rd.get("markings", []):
+            pts = seg.get("p", [])
+            if len(pts) < 4 or len(pts) % 2 != 0:
+                errors.append(f"road_details.json markings: invalid flat polyline length {len(pts)}")
+                break
+        print(
+            f"  OK road_details.json: {rd_bytes/1024:.1f} KB | "
+            f"markings={len(rd.get('markings', []))} | signals={len(rd.get('signals', []))} | "
+            f"crosswalks={len(rd.get('crosswalks', []))} | gantries={len(rd.get('gantries', []))}"
+        )
+
     # Validate Step 3D curated 3x3 landmark registry when present
     lm_path = root / "data" / "landmarks_3x3.json"
     if lm_path.exists():

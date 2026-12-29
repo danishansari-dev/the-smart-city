@@ -25,6 +25,7 @@ import {
 import { plane } from './player/planeController';
 import { resolveCollisions } from './player/walkController';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
+import { updateGisSignals } from './gis/gisRoads';
 import {
   detectZone, drawMinimap, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
 } from './ui/hud';
@@ -587,6 +588,7 @@ function animate() {
   }
 
   updateTrafficAndStreams(dt, nowT);
+  updateGisSignals(nowT);
   // (D3) Dynamic Web Audio Ambient & SFX bus modulation
   if (sfxState.enabled && sfxState.gain && audioCtx && audioCtx.state === 'running') {
     const at = audioCtx.currentTime;
