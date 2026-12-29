@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0"}
-MAX_BYTES = 750 * 1024  # Accommodates ultra-dense tiles (e.g. 2,484 buildings in DLF Phase 2) with TEXCOORD_0
+MAX_BYTES = 1000 * 1024  # Accommodates dense urban fabric (buildings + roads + parks + flyovers + metro)
 
 
 def inspect_glb(path: Path) -> dict:
@@ -104,7 +104,7 @@ def main() -> int:
 
     for t in manifest["tiles"]:
         tid = t["id"]
-        for lod_key, max_meshes in (("lod1", 5), ("lod2", 2)):
+        for lod_key, max_meshes in (("lod1", 9), ("lod2", 4)):
             rel = t.get(lod_key)
             if not rel:
                 continue

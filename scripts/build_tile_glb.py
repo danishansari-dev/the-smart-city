@@ -33,11 +33,17 @@ LOD1_MATS = {
     "residential":         ((0.76, 0.71, 0.64, 1.0), 0.00, 0.88),
     "utility_low":         ((0.45, 0.45, 0.44, 1.0), 0.00, 0.90),
     "roof_cap":            ((0.18, 0.18, 0.19, 1.0), 0.00, 0.92),
+    "park_green":          ((0.20, 0.42, 0.19, 1.0), 0.00, 0.94),
+    "road_minor":          ((0.22, 0.22, 0.23, 1.0), 0.00, 0.88),
+    "road_major":          ((0.13, 0.13, 0.15, 1.0), 0.00, 0.86),
+    "infra_elevated":      ((0.62, 0.62, 0.60, 1.0), 0.05, 0.82),
 }
 
 LOD2_MATS = {
     "lod2_walls": ((1.0, 1.0, 1.0, 1.0), 0.15, 0.72),  # Base tone driven by COLOR_0
     "lod2_roof":  ((0.18, 0.18, 0.19, 1.0), 0.00, 0.92),
+    "park_green": ((0.20, 0.42, 0.19, 1.0), 0.00, 0.94),
+    "road_major": ((0.13, 0.13, 0.15, 1.0), 0.00, 0.86),
 }
 
 LOD2_CLASS_BASE = {
@@ -268,6 +274,55 @@ def build_lod(tile_data: dict, lod: int, out_path: Path) -> None:
         if lod == 1 and (mcls == "glass_office" or (h_top >= 24.0 and b["area_m2"] >= 400.0)):
             add_penthouse(bm_r, uv_r, col_r, ext, h_top, roof_col)
             penthouses += 1
+
+    # Add zero-Z-fighting urban ground fabric (parks, minor/major roads, flyovers & Rapid Metro viaduct)
+    infra = tile_data.get("infra") or {}
+    def add_flat_layer(key: str, polys: list[dict], z_level: float, col_fn) -> None:
+        if key not in buckets:
+            return
+        bm_i, uv_i, col_i = buckets[key]
+        for idx, p in enumerate(polys):
+            ext = strip_closing(p["exterior_xy"])
+            if len(ext) < 3:
+                continue
+            holes = [strip_closing(h) for h in p.get("holes_xy", [])]
+            holes = [h for h in holes if len(h) >= 3]
+            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_level, col_fn(idx))
+
+    def add_slab_layer(key: str, polys: list[dict], z_bot: float, z_top: float, wall_col, top_col) -> None:
+        if key not in buckets:
+            return
+        bm_i, uv_i, col_i = buckets[key]
+        for p in polys:
+            ext = strip_closing(p["exterior_xy"])
+            if len(ext) < 3:
+                continue
+            holes = [strip_closing(h) for h in p.get("holes_xy", [])]
+            holes = [h for h in holes if len(h) >= 3]
+            add_wall_strip(bm_i, uv_i, col_i, ext, z_bot, z_top, wall_col)
+            for h in holes:
+                add_wall_strip(bm_i, uv_i, col_i, h, z_bot, z_top, wall_col)
+            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_top, top_col)
+
+    def add_piers(key: str, pts: list[list[float]], z_top: float, vcol) -> None:
+        if key not in buckets:
+            return
+        bm_i, uv_i, col_i = buckets[key]
+        hp = 0.8  # 1.6m x 1.6m square concrete pier
+        for x, y in pts:
+            ring = [(x - hp, y - hp), (x + hp, y - hp), (x + hp, y + hp), (x - hp, y + hp)]
+            add_wall_strip(bm_i, uv_i, col_i, ring, -0.5, z_top, vcol)
+
+    add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: building_vcol(f"{tile_id}:pk:{i}", (0.95, 1.0, 0.90)))
+    if lod == 1:
+        add_flat_layer("road_minor", infra.get("minor_roads", []), 0.09, lambda _: (0.95, 0.95, 0.97, 1.0))
+    add_flat_layer("road_major", infra.get("major_roads", []), 0.16, lambda _: (0.92, 0.92, 0.95, 1.0))
+    if lod == 1:
+        # Flyovers at Z=5.3..6.5m, Rapid Metro box girder matched flush to hero Metro_Deck Y=[8.15..9.75]m!
+        add_slab_layer("infra_elevated", infra.get("flyovers", []), 5.3, 6.5, (0.85, 0.85, 0.83, 1.0), (0.34, 0.34, 0.38, 1.0))
+        add_piers("infra_elevated", infra.get("flyover_piers", []), 5.3, (0.80, 0.80, 0.78, 1.0))
+        add_slab_layer("infra_elevated", infra.get("metro_viaduct", []), 8.15, 9.75, (0.90, 0.92, 0.94, 1.0), (0.76, 0.82, 0.86, 1.0))
+        add_piers("infra_elevated", infra.get("metro_piers", []), 8.15, (0.84, 0.86, 0.88, 1.0))
 
     created = 0
     total_faces = 0
