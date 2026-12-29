@@ -41,10 +41,12 @@ Our goal is to build the most **visually faithful, open-source 3D street & sky e
 - [ ] Better **third-person camera smoothing** & mobile touch joystick support
 - [ ] Subtle environmental audio (distant traffic hum, metro swoosh, breeze at high altitude)
 
-### Phase 4 — Scaling Across Gurugram *(OpenStreetMap Hybrid)*
-- [ ] Generate real **road & building footprint base tiles** using OpenStreetMap / Overpass data (`1km × 1km` chunks)
+### Phase 4 — Scaling Across Delhi–Gurugram (NCR) *(Hybrid OpenStreetMap Architecture)*
+- [x] Regional corridor blueprint: [`data/delhi_gurugram_corridor.json`](data/delhi_gurugram_corridor.json) (11 core districts from DLF Cyber City to Connaught Place & India Gate)
+- [x] Open-source Overpass tile fetcher: [`scripts/fetch_osm_tile.py`](scripts/fetch_osm_tile.py) (`python scripts/fetch_osm_tile.py cyber-city`)
+- [ ] Generate real **road & building footprint base tiles** (`1km × 1km` chunks) across NH-48, Golf Course Road, Yellow Line & Central Delhi
 - [ ] Stream `.glb` district tiles dynamically so the browser stays smooth at 60 FPS
-- [ ] Community-contributed hero districts: **Ambience Mall**, **DLF Phase 2/3**, **Golf Course Road**, **Sector 29**, and **Cyber Park**
+- [ ] Community-contributed hero districts: **Ambience Mall**, **DLF Cyber Park**, **MG Road**, **Horizon Center**, **Sector 29**, **Aerocity / IGI T3**, **Qutub Minar**, **India Gate**, and **Connaught Place**
 
 ---
 

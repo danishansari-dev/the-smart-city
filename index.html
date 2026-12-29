@@ -667,18 +667,19 @@
       sctx.fillText('DLF CYBER HUB SKYWALK  •  PLATFORM 1 & 2', 150, 136);
       const stex = new THREE.CanvasTexture(sc);
       stex.colorSpace = THREE.SRGBColorSpace;
-      const smesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(36, 3.2),
-        new THREE.MeshBasicMaterial({ map: stex, toneMapped: false })
-      );
-      smesh.position.set(x, y, z);
-      smesh.rotation.y = rotY;
-      smesh.name = 'Station_ConcourseSign';
-      scene.add(smesh);
+    // Concourse centered at X=45, Z=+52, depth=13.5 — shifted slightly east (+X) & sized cleanly clear of skywalk deck!
+    const smesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 2.8),
+      new THREE.MeshBasicMaterial({ map: stex, toneMapped: false })
+    );
+    smesh.position.set(x, y, z);
+    smesh.rotation.y = rotY;
+    smesh.name = 'Station_ConcourseSign';
+    scene.add(smesh);
     }
     // Concourse centered at X=45, Z=+52, depth=13.5 (north face Z=45.2, south face Z=58.8)
-    addStationSignBoard(45, 7.2, 45.12, Math.PI);
-    addStationSignBoard(45, 7.2, 58.88, 0);
+    addStationSignBoard(49, 7.1, 45.12, Math.PI);
+    addStationSignBoard(49, 7.1, 58.88, 0);
 
     // Studio-grade Web Audio Synthwave Engine (original MIT-clean: Em–C–D–B 118 BPM groove + compressor + stereo echo!)
     let audioCtx = null, musicGain = null, compNode = null, musicTimer = null, musicOn = false, userMuted = false;

@@ -1,0 +1,128 @@
+{
+  "project": "The Smart City — Delhi–Gurugram 3D Digital Twin",
+  "origin": {
+    "name": "DLF Cyber Hub, Gurugram",
+    "lat": 28.4950,
+    "lon": 77.0895
+  },
+  "tileSizeMeters": 1000,
+  "architecture": "Hybrid OpenStreetMap base tiles (1km x 1km) + community-crafted Blender hero .glb districts streamed dynamically at 60 FPS",
+  "corridors": [
+    "NH-48 (Delhi–Gurugram Expressway)",
+    "Delhi Metro Yellow Line (Samaypur Badli – Millennium City Centre)",
+    "Rapid Metro Gurugram (Cyber City Loop + Golf Course Road Extension)",
+    "Golf Course Extension Road & Dwarka Expressway"
+  ],
+  "districts": [
+    {
+      "id": "dlf-cyber-city",
+      "city": "Gurugram",
+      "name": "DLF Cyber City & CyberHub",
+      "status": "live",
+      "lat": 28.4950,
+      "lon": 77.0895,
+      "tile": [0, 0],
+      "highlights": ["DLF Gateway Tower", "DLF CyberHub", "Building 9A/9B", "Building 10A/10B/10C", "Cyber Greens", "Infinity Tower", "Rapid Metro Cyber City"]
+    },
+    {
+      "id": "ambience-island",
+      "city": "Gurugram",
+      "name": "Ambience Mall & NH-48 Border",
+      "status": "planned",
+      "lat": 28.5046,
+      "lon": 77.0970,
+      "tile": [1, 1],
+      "highlights": ["Ambience Mall", "Ambience Island", "The Leela Ambience", "Delhi–Haryana Toll Plaza"]
+    },
+    {
+      "id": "cyber-park",
+      "city": "Gurugram",
+      "name": "DLF Cyber Park (Udyog Vihar Phase III)",
+      "status": "planned",
+      "lat": 28.5026,
+      "lon": 77.0815,
+      "tile": [-1, 1],
+      "highlights": ["DLF Cyber Park", "Udyog Vihar Phase III IT Corridor"]
+    },
+    {
+      "id": "mg-road-sikanderpur",
+      "city": "Gurugram",
+      "name": "MG Road & Sikanderpur Interchange",
+      "status": "community-needed",
+      "lat": 28.4818,
+      "lon": 77.0925,
+      "tile": [0, -1],
+      "highlights": ["Sikanderpur Metro Interchange", "MGF Metropolitan Mall", "DLF City Centre", "Grand Mall"]
+    },
+    {
+      "id": "horizon-center",
+      "city": "Gurugram",
+      "name": "Golf Course Road & Horizon Center",
+      "status": "community-needed",
+      "lat": 28.4596,
+      "lon": 77.0964,
+      "tile": [1, -4],
+      "highlights": ["One Horizon Center", "Two Horizon Center", "The Camellias", "The Magnolias", "The Aralias"]
+    },
+    {
+      "id": "sector-29",
+      "city": "Gurugram",
+      "name": "Sector 29 & Millennium City Centre",
+      "status": "community-needed",
+      "lat": 28.4673,
+      "lon": 77.0642,
+      "tile": [-2, -3],
+      "highlights": ["Sector 29 Microbrewery Hub", "Leisure Valley Park", "Kingdom of Dreams", "Millennium City Centre Metro"]
+    },
+    {
+      "id": "aerocity-igi",
+      "city": "New Delhi",
+      "name": "Aerocity & IGI Airport T3 Corridor",
+      "status": "planned",
+      "lat": 28.5508,
+      "lon": 77.1204,
+      "tile": [3, 6],
+      "highlights": ["Worldmark Aerocity", "IGI Terminal 3", "NH-48 Airport Expressway"]
+    },
+    {
+      "id": "qutub-south-delhi",
+      "city": "New Delhi",
+      "name": "Qutub Minar & Mehrauli Heritage Zone",
+      "status": "community-needed",
+      "lat": 28.5245,
+      "lon": 77.1855,
+      "tile": [9, 3],
+      "highlights": ["Qutub Minar", "Mehrauli Archaeological Park", "Chhatarpur Corridor"]
+    },
+    {
+      "id": "india-gate-central-vista",
+      "city": "New Delhi",
+      "name": "India Gate & Kartavya Path",
+      "status": "community-needed",
+      "lat": 28.6129,
+      "lon": 77.2295,
+      "tile": [14, 13],
+      "highlights": ["India Gate", "Kartavya Path", "Rashtrapati Bhavan", "National War Memorial"]
+    },
+    {
+      "id": "connaught-place",
+      "city": "New Delhi",
+      "name": "Connaught Place (Rajiv Chowk)",
+      "status": "community-needed",
+      "lat": 28.6315,
+      "lon": 77.2167,
+      "tile": [12, 15],
+      "highlights": ["Inner & Outer Circle Colonnades", "Central Park", "Jantar Mantar", "Rajiv Chowk Metro"]
+    },
+    {
+      "id": "dwarka-yashobhoomi",
+      "city": "New Delhi",
+      "name": "Dwarka Expressway & Yashobhoomi IICC",
+      "status": "community-needed",
+      "lat": 28.5624,
+      "lon": 77.0439,
+      "tile": [-4, 7],
+      "highlights": ["Yashobhoomi Convention Centre", "Dwarka Sector 21", "Dwarka Expressway"]
+    }
+  ]
+}
