@@ -911,38 +911,188 @@
     const player = createExplorerCharacter();
     scene.add(player.root);
 
-    // Living CyberHub NPC Pedestrians (strolling walkways + seated café guests!)
+    // Living CyberHub Street Life: realistic NPCs (hair, arms, bags, phones, eating gestures!),
+    // wooden café chairs, plates of food & coffee cups on every umbrella table, OPEN shop counters & queues!
     const npcGroup = new THREE.Group();
     scene.add(npcGroup);
     const npcs = [];
+    const diners = [];
     const npcPalette = [0xf43f5e, 0x38bdf8, 0xfbbf24, 0xa855f7, 0x10b981, 0xf97316, 0xe2e8f0, 0x6366f1];
     const skinTone = [0xd4a373, 0xc68642, 0x8d5524, 0xe0b694];
+    const hairTones = [0x111014, 0x2b1e16, 0x3f2a1d, 0x1c1917];
+    const matChairWood = new THREE.MeshStandardMaterial({ color: 0x7a4e2d, roughness: 0.62 });
+    const matChairSteel = new THREE.MeshStandardMaterial({ color: 0x1e2430, metalness: 0.75, roughness: 0.35 });
+    const matPlate = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 });
+    const matPizza = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.65 });
+    const matBurger = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+    const matSalad = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 });
+    const matMug = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25 });
+    const matCoffee = new THREE.MeshStandardMaterial({ color: 0x3b1f0e, roughness: 0.18 });
+    const matCandle = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+    const matPhone = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2, emissive: 0x38bdf8, emissiveIntensity: 0.9 });
+    const matBag = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.65 });
+    const matShoe = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
 
-    function makeNPC(shirtHex, skinHex, seated = false) {
+    // Detailed articulated NPC builder (with exact ground-flush foot placement at y=0!)
+    function makeNPC(shirtHex, skinHex, hairHex, opts = {}) {
+      const { seated = false, pose = 'walk', hasBag = false } = opts;
       const g = new THREE.Group();
       const shirt = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.55 });
       const pant = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
       const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.22), shirt);
-      torso.position.y = seated ? 0.86 : 1.12;
+      const hair = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.85 });
+
+      const hipY = seated ? 0.56 : 0.80;
+      // Torso & neck
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.21), shirt);
+      torso.position.y = hipY + 0.28;
       g.add(torso);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
-      head.position.y = seated ? 1.28 : 1.56;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.10, 10), skin);
+      neck.position.y = hipY + 0.58;
+      g.add(neck);
+      // Head + hair cap
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), skin);
+      head.position.y = hipY + 0.73;
       g.add(head);
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.14), pant);
-      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.14), pant);
-      if (seated) {
-        legL.position.set(-0.09, 0.52, -0.18); legL.rotation.x = Math.PI / 2;
-        legR.position.set(0.09, 0.52, -0.18); legR.rotation.x = Math.PI / 2;
-      } else {
-        legL.position.set(-0.09, 0.52, 0);
-        legR.position.set(0.09, 0.52, 0);
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.142, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hair);
+      hairCap.position.set(0, hipY + 0.75, 0.01);
+      g.add(hairCap);
+
+      // Optional office backpack / tote bag
+      if (hasBag && !seated) {
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.13), matBag);
+        bp.position.set(0, hipY + 0.29, 0.15);
+        g.add(bp);
       }
-      g.add(legL, legR);
-      return { g, legL, legR };
+
+      // Articulated legs + shoes touching local y=0 cleanly
+      const makeLeg = (lx) => {
+        const p = new THREE.Group();
+        p.position.set(lx, hipY, 0);
+        if (seated) {
+          const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.11, 0.34), pant);
+          thigh.position.set(0, -0.02, -0.17);
+          const shin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.38, 0.11), pant);
+          shin.position.set(0, -0.22, -0.32);
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.20), matShoe);
+          shoe.position.set(0, -0.43, -0.38);
+          p.add(thigh, shin, shoe);
+        } else {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.054, 0.70, 10), pant);
+          leg.position.y = -0.35;
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.22), matShoe);
+          shoe.position.set(0, -0.75, -0.04);
+          p.add(leg, shoe);
+        }
+        g.add(p);
+        return p;
+      };
+      const legL = makeLeg(-0.095);
+      const legR = makeLeg(0.095);
+
+      // Articulated arms + hands
+      const makeArm = (ax) => {
+        const p = new THREE.Group();
+        p.position.set(ax, hipY + 0.49, 0);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.48, 10), shirt);
+        arm.position.y = -0.24;
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), skin);
+        hand.position.y = -0.49;
+        p.add(arm, hand);
+        g.add(p);
+        return p;
+      };
+      const armL = makeArm(-0.23);
+      const armR = makeArm(0.23);
+
+      // Special authentic poses: talking on smartphone OR dining!
+      if (pose === 'call') {
+        armR.rotation.set(-2.35, 0, -0.38);
+        const phone = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.015), matPhone);
+        phone.position.set(0.03, -0.49, -0.02);
+        armR.add(phone);
+      } else if (pose === 'text') {
+        armL.rotation.set(-0.95, 0, 0.22);
+        armR.rotation.set(-0.95, 0, -0.22);
+        const phone = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.016), matPhone);
+        phone.position.set(0, -0.47, -0.04);
+        armR.add(phone);
+      } else if (pose === 'eat') {
+        armL.rotation.set(-0.85, 0, 0.12);
+        armR.rotation.set(-1.15, 0, -0.15);
+      }
+
+      return { g, legL, legR, armL, armR, pose };
     }
 
-    // 16 walking NPCs along CyberHub promenade & NH-48 sidewalks
+    // Build modern CyberHub café chair (seat top at y=0.45m, flush on plaza floor!)
+    function makeCafeChair(x, z, rotY) {
+      const ch = new THREE.Group();
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.44), matChairWood);
+      seat.position.y = 0.44;
+      ch.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.36, 0.045), matChairWood);
+      back.position.set(0, 0.64, 0.20);
+      back.rotation.x = -0.10;
+      ch.add(back);
+      [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.016, 0.44, 6), matChairSteel);
+        leg.position.set(lx, 0.22, lz);
+        ch.add(leg);
+      });
+      // Backrest support posts
+      [-0.18, 0.18].forEach((bx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.24, 6), matChairSteel);
+        post.position.set(bx, 0.56, 0.20);
+        ch.add(post);
+      });
+      ch.position.set(x, 0.24, z);
+      ch.rotation.y = rotY;
+      npcGroup.add(ch);
+    }
+
+    // Place real food plates, pizza/burgers/salads, coffee mugs & candle on umbrella tabletop (y=0.76m!)
+    function populateTableFood(tx, tz, idx) {
+      const ty = 0.76;
+      const g = new THREE.Group();
+      g.position.set(tx, ty, tz);
+      // Warm glowing center candle lantern
+      const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.09, 10), matCandle);
+      cBase.position.y = 0.045;
+      g.add(cBase);
+      // 2 ceramic plates with food items
+      [-0.24, 0.24].forEach((px, side) => {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.024, 14), matPlate);
+        plate.position.set(px, 0.012, (side === 0 ? 0.14 : -0.14));
+        g.add(plate);
+        const mealType = (idx + side) % 3;
+        if (mealType === 0) {
+          const pizza = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.022, 3), matPizza);
+          pizza.position.set(px, 0.032, (side === 0 ? 0.14 : -0.14));
+          g.add(pizza);
+        } else if (mealType === 1) {
+          const burger = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), matBurger);
+          burger.scale.set(1.0, 0.65, 1.0);
+          burger.position.set(px, 0.048, (side === 0 ? 0.14 : -0.14));
+          g.add(burger);
+        } else {
+          const salad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), matSalad);
+          salad.scale.set(1.15, 0.48, 1.15);
+          salad.position.set(px, 0.036, (side === 0 ? 0.14 : -0.14));
+          g.add(salad);
+        }
+        // Coffee mug beside plate
+        const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 10), matMug);
+        mug.position.set(px + (side === 0 ? 0.14 : -0.14), 0.04, (side === 0 ? -0.10 : 0.10));
+        g.add(mug);
+        const drink = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.012, 10), matCoffee);
+        drink.position.set(mug.position.x, 0.076, mug.position.z);
+        g.add(drink);
+      });
+      npcGroup.add(g);
+    }
+
+    // 18 walking NPCs along CyberHub promenade & NH-48 (some talking on phone, some scrolling, some with office bags!)
     const walkPaths = [
       { ax: -4, az: 11, bx: 26, bz: 11, y: 0.24 },
       { ax: -3, az: -12, bx: 25, bz: -12, y: 0.24 },
@@ -951,9 +1101,15 @@
       { ax: -55, az: 16.8, bx: 55, bz: 16.8, y: 0.12 },
       { ax: -45, az: 45.2, bx: 45, bz: 45.2, y: 0.12 },
     ];
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       const path = walkPaths[i % walkPaths.length];
-      const npc = makeNPC(npcPalette[i % npcPalette.length], skinTone[i % skinTone.length], false);
+      const pose = i % 5 === 0 ? 'call' : (i % 7 === 0 ? 'text' : 'walk');
+      const npc = makeNPC(
+        npcPalette[i % npcPalette.length],
+        skinTone[i % skinTone.length],
+        hairTones[i % hairTones.length],
+        { seated: false, pose, hasBag: i % 2 === 0 }
+      );
       const t0 = Math.random();
       npc.g.position.set(
         THREE.MathUtils.lerp(path.ax, path.bx, t0),
@@ -961,39 +1117,83 @@
         THREE.MathUtils.lerp(path.az, path.bz, t0)
       );
       npcGroup.add(npc.g);
-      npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.045 + Math.random() * 0.035, phase: Math.random() * 6.28 });
+      npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.04 + Math.random() * 0.03, phase: Math.random() * 6.28 });
     }
 
-    // 10 seated guests dining at CyberHub outdoor café umbrella tables!
+    // 10 realistic outdoor café umbrella tables WITH wooden chairs, food plates, coffee mugs & seated eating guests!
     const tableCoords = [
       [-5.5, 6], [-5.5, 0], [-2.5, -6], [-2.5, -12], [24.5, 6], [24.5, 0], [27.5, -6], [27.5, -12],
       [-5.5, -6], [24.5, -12],
     ];
     tableCoords.forEach(([tx, tz], idx) => {
-      const guest = makeNPC(npcPalette[(idx + 3) % npcPalette.length], skinTone[idx % skinTone.length], true);
-      guest.g.position.set(tx + (idx % 2 ? 0.72 : -0.72), 0.24, tz);
-      guest.g.rotation.y = idx % 2 ? Math.PI / 2 : -Math.PI / 2;
-      npcGroup.add(guest.g);
+      populateTableFood(tx, tz, idx);
+      // Place 2 real chairs facing the table (+X and -X sides)
+      makeCafeChair(tx - 0.80, tz, -Math.PI / 2);
+      makeCafeChair(tx + 0.80, tz, Math.PI / 2);
+      // Primary diner seated directly on chair 1 (or both chairs at busy tables!)
+      const g1 = makeNPC(
+        npcPalette[(idx + 3) % npcPalette.length],
+        skinTone[idx % skinTone.length],
+        hairTones[idx % hairTones.length],
+        { seated: true, pose: idx % 3 === 0 ? 'call' : 'eat' }
+      );
+      g1.g.position.set(tx - 0.80, 0.24, tz);
+      g1.g.rotation.y = -Math.PI / 2;
+      npcGroup.add(g1.g);
+      diners.push({ ...g1, phase: idx * 1.3 });
+      if (idx % 2 === 0) {
+        const g2 = makeNPC(
+          npcPalette[(idx + 6) % npcPalette.length],
+          skinTone[(idx + 1) % skinTone.length],
+          hairTones[(idx + 2) % hairTones.length],
+          { seated: true, pose: 'eat' }
+        );
+        g2.g.position.set(tx + 0.80, 0.24, tz);
+        g2.g.rotation.y = Math.PI / 2;
+        npcGroup.add(g2.g);
+        diners.push({ ...g2, phase: idx * 2.1 + 0.7 });
+      }
+    });
+
+    // Ordering customers standing at open shop service counters!
+    const shopQueues = [
+      [-8.0, 4.5, Math.PI / 2], [-8.0, -2.5, Math.PI / 2], [30.0, 4.5, -Math.PI / 2],
+      [30.0, -9.5, -Math.PI / 2], [-4.5, -14.7, 0], [2.8, -14.7, 0],
+    ];
+    shopQueues.forEach(([qx, qz, qr], idx) => {
+      const cust = makeNPC(npcPalette[(idx + 1) % npcPalette.length], skinTone[idx % skinTone.length], hairTones[idx % hairTones.length], { seated: false, pose: idx % 2 === 0 ? 'text' : 'walk', hasBag: true });
+      cust.g.position.set(qx, 0.24, qz);
+      cust.g.rotation.y = qr + Math.PI;
+      npcGroup.add(cust.g);
     });
 
     // Declare clickableMeshes before registering storefront signs or GLB meshes
     const clickableMeshes = [];
 
-    // Crisp Authentic DLF CyberHub Backlit Exterior Storefront Signs!
-    function addBrandSign(text, x, y, z, rotY, bgHex, accentHex, w = 6.2, h = 1.15) {
+    // Crisp Authentic DLF CyberHub Backlit Exterior Storefront Signs WITH OPEN / CLOSED / 24x7 status badges!
+    function addBrandSign(text, x, y, z, rotY, bgHex, accentHex, w = 6.2, h = 1.15, status = 'OPEN') {
       const c = document.createElement('canvas');
-      c.width = 512; c.height = 96;
+      c.width = 512; c.height = 112;
       const ctx = c.getContext('2d');
       ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 512, 96);
+      ctx.fillRect(0, 0, 512, 112);
       ctx.strokeStyle = accentHex;
       ctx.lineWidth = 6;
-      ctx.strokeRect(4, 4, 504, 88);
+      ctx.strokeRect(4, 4, 504, 104);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = text.length > 13 ? 'bold 34px system-ui, sans-serif' : 'bold 44px system-ui, sans-serif';
+      ctx.font = text.length > 13 ? 'bold 34px system-ui, sans-serif' : 'bold 42px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(text, 256, 50);
+      ctx.fillText(text, 256, 46);
+      // Glowing live OPEN / CLOSED status strip at bottom of fascia
+      const isOpen = status !== 'CLOSED';
+      ctx.fillStyle = isOpen ? '#10b981' : '#ef4444';
+      ctx.fillRect(184, 76, 144, 24);
+      ctx.fillStyle = '#052e16';
+      if (!isOpen) ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillText(isOpen ? `● ${status}` : '● CLOSED', 256, 89);
+
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
@@ -1006,22 +1206,22 @@
     }
 
     // West wing storefronts (facing East into amphitheater)
-    addBrandSign('SOCIAL', -7.25, 4.75, 4.5, Math.PI / 2, '#0f172a', '#f59e0b', 5.8, 1.1);
-    addBrandSign('DRUNKEN BOTANIST', -7.25, 4.75, -2.5, Math.PI / 2, '#052e16', '#4ade80', 6.2, 1.1);
-    addBrandSign('BURMA BURMA', -7.25, 4.75, -9.5, Math.PI / 2, '#3b0764', '#f472b6', 5.8, 1.1);
-    addBrandSign('PAUL BAKERY', -7.25, 4.75, -16.0, Math.PI / 2, '#1c1917', '#fcd34d', 5.6, 1.1);
+    addBrandSign('SOCIAL', -7.25, 4.75, 4.5, Math.PI / 2, '#0f172a', '#f59e0b', 5.8, 1.25, 'OPEN');
+    addBrandSign('DRUNKEN BOTANIST', -7.25, 4.75, -2.5, Math.PI / 2, '#052e16', '#4ade80', 6.2, 1.25, 'OPEN');
+    addBrandSign('BURMA BURMA', -7.25, 4.75, -9.5, Math.PI / 2, '#3b0764', '#f472b6', 5.8, 1.25, 'OPEN');
+    addBrandSign('PAUL BAKERY', -7.25, 4.75, -16.0, Math.PI / 2, '#1c1917', '#fcd34d', 5.6, 1.25, 'OPEN · 24×7');
 
     // East wing storefronts (facing West into amphitheater)
-    addBrandSign('DIABLO', 29.25, 4.75, 4.5, -Math.PI / 2, '#2d0a1a', '#fb7185', 5.6, 1.1);
-    addBrandSign("P.F. CHANG'S", 29.25, 4.75, -2.5, -Math.PI / 2, '#111827', '#ef4444', 5.8, 1.1);
-    addBrandSign('BIRA 91 TAPROOM', 29.25, 4.75, -9.5, -Math.PI / 2, '#082f49', '#38bdf8', 6.2, 1.1);
-    addBrandSign('WAGAMAMA', 29.25, 4.75, -16.0, -Math.PI / 2, '#171717', '#f97316', 5.6, 1.1);
+    addBrandSign('DIABLO', 29.25, 4.75, 4.5, -Math.PI / 2, '#2d0a1a', '#fb7185', 5.6, 1.25, 'OPEN');
+    addBrandSign("P.F. CHANG'S", 29.25, 4.75, -2.5, -Math.PI / 2, '#111827', '#ef4444', 5.8, 1.25, 'OPEN');
+    addBrandSign('BIRA 91 TAPROOM', 29.25, 4.75, -9.5, -Math.PI / 2, '#082f49', '#38bdf8', 6.2, 1.25, 'LIVE MUSIC');
+    addBrandSign('WAGAMAMA', 29.25, 4.75, -16.0, -Math.PI / 2, '#171717', '#f97316', 5.6, 1.25, 'OPEN');
 
     // North Mall flagship exterior signs (facing South toward CyberHub Gate)
-    addBrandSign('UNIQLO', -4.5, 5.1, -15.5, 0, '#991b1b', '#ffffff', 5.2, 1.15);
-    addBrandSign('DECATHLON', 2.8, 5.1, -15.5, 0, '#0369a1', '#38bdf8', 5.6, 1.15);
-    addBrandSign('BIG CHILL', 19.2, 5.1, -15.5, 0, '#1e1b4b', '#facc15', 5.2, 1.15);
-    addBrandSign('SMAAASH', 26.5, 5.1, -15.5, 0, '#020617', '#a855f7', 5.4, 1.15);
+    addBrandSign('UNIQLO', -4.5, 5.1, -15.5, 0, '#991b1b', '#ffffff', 5.2, 1.25, 'OPEN');
+    addBrandSign('DECATHLON', 2.8, 5.1, -15.5, 0, '#0369a1', '#38bdf8', 5.6, 1.25, 'OPEN');
+    addBrandSign('BIG CHILL', 19.2, 5.1, -15.5, 0, '#1e1b4b', '#facc15', 5.2, 1.25, 'OPEN');
+    addBrandSign('SMAAASH', 26.5, 5.1, -15.5, 0, '#020617', '#a855f7', 5.4, 1.25, 'OPEN');
 
     // Build sleek mini-jet Plane for aerial exploration over Cyber City!
     function createExplorerPlane() {
@@ -1869,7 +2069,7 @@
       bannerTex.offset.x = (clock.elapsedTime * 0.14) % 1;
       if (blimp.position.x > 165) blimp.position.x = -165;
 
-      // Animate strolling CyberHub pedestrians!
+      // Animate strolling CyberHub pedestrians + natural arm swing (respects phone call/text poses!)
       for (const n of npcs) {
         n.t += n.dir * n.speed * dt;
         if (n.t >= 1) { n.t = 1; n.dir = -1; }
@@ -1883,6 +2083,16 @@
         const sw = Math.sin(clock.elapsedTime * 7.5 + n.phase) * 0.45;
         n.legL.rotation.x = sw;
         n.legR.rotation.x = -sw;
+        if (n.pose === 'walk') {
+          n.armL.rotation.x = -sw * 0.7;
+          n.armR.rotation.x = sw * 0.7;
+        }
+      }
+      // Subtle dining/eating arm motion for seated café guests!
+      for (const d of diners) {
+        if (d.pose === 'eat') {
+          d.armR.rotation.x = -1.10 + Math.sin(clock.elapsedTime * 2.1 + d.phase) * 0.35;
+        }
       }
 
       // Animate feathery drifting clouds & monsoon rain!
