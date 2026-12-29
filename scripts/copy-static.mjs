@@ -10,10 +10,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 mkdirSync(dist, { recursive: true });
 
-// Keep exact URLs (/cybercity.glb, /preview/..., /tiles/..., /data/...) identical to v0.4-living-world
+// Keep exact URLs (/cybercity.glb, /tiles/..., /data/...) identical to v0.9-rapier-drive-mode
+// preview/cybercity.opt.glb has been promoted to root cybercity.glb so dist/ avoids duplicate uploads.
 const entries = [
   { src: 'cybercity.glb', dest: 'cybercity.glb' },
-  { src: 'preview', dest: 'preview' },
   { src: 'tiles', dest: 'tiles' },
   {
     src: 'data',

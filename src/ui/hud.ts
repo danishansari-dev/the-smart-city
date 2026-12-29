@@ -316,9 +316,9 @@ if (btnGis) {
   btnGis.addEventListener('click', () => {
     const u = new URL(window.location.href);
     if (ENABLE_GIS) {
-      u.searchParams.delete('gis');
+      u.searchParams.set('gis', '0');
     } else {
-      u.searchParams.set('gis', '1');
+      u.searchParams.delete('gis');
     }
     window.location.assign(u.toString());
   });
