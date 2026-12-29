@@ -8,6 +8,12 @@ import {
   loadHumanRigTemplate,
   pickWardrobePalette,
 } from './humanRig';
+import {
+  type RocketboxInstance,
+  createRocketboxInstance,
+  loadRocketboxLibrary,
+  resolveRocketboxClip,
+} from './rocketboxRig';
 
 // Build stylized animated 3rd-person Explorer Character
 function createExplorerCharacter() {
@@ -73,7 +79,7 @@ function createExplorerCharacter() {
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
-  return { root, body, legL, legR, armL, armR, rig: null as HumanRigInstance | null };
+  return { root, body, legL, legR, armL, armR, rig: null as HumanRigInstance | null, rbRig: null as RocketboxInstance | null };
 }
 
 export const player = createExplorerCharacter();
@@ -505,5 +511,78 @@ export async function initHumanRigs(): Promise<void> {
     hideFallbackLimbs(d.g);
     d.g.add(rig.root);
     d.rig = rig;
+  }
+}
+
+let _rocketboxStarted = false;
+
+/**
+ * Progressively upgrades player, 18 Yuka walkers, and seated cafe diners to photoreal
+ * MIT Microsoft Rocketbox PBR humans (with 25 motion-captured shared clips) once streamed.
+ * Keeps human_rig.glb visible until Rocketbox resolves so cold boot stays instant.
+ */
+export async function initRocketboxHumans(): Promise<void> {
+  if (_rocketboxStarted) return;
+  _rocketboxStarted = true;
+  const lib = await loadRocketboxLibrary();
+  if (!lib) return;
+
+  const pickByIdx = (idx: number) => lib.avatars[Math.abs(idx) % lib.avatars.length];
+  const clipsFor = (gender: 'male' | 'female') => (gender === 'male' ? lib.maleClips : lib.femaleClips);
+
+  // Player avatar -> Male_Adult_01 (or first loaded avatar)
+  const pEntry = lib.avatars.find((a) => a.spec.id === 'Male_Adult_01') ?? lib.avatars[0];
+  const pRb = createRocketboxInstance(
+    pEntry.scene,
+    pEntry.spec.gender,
+    clipsFor(pEntry.spec.gender),
+    'idle_breathe',
+    { castShadow: true },
+  );
+  player.root.add(pRb.root);
+  player.body.visible = false;
+  if (player.rig) player.rig.root.visible = false;
+  player.rbRig = pRb;
+
+  const hideFallback = (group: THREE.Group) => {
+    for (const child of group.children) {
+      if (child instanceof THREE.Mesh && child.geometry === npcShadowGeo) continue;
+      child.visible = false;
+    }
+  };
+
+  // Walking CyberHub pedestrians across all 5 diverse male/female corporate & casual avatars
+  for (let i = 0; i < npcs.length; i++) {
+    const n = npcs[i];
+    const entry = pickByIdx(i + 1);
+    const rb = createRocketboxInstance(
+      entry.scene,
+      entry.spec.gender,
+      clipsFor(entry.spec.gender),
+      'walk',
+      { phaseSeed: i + 3 },
+    );
+    hideFallback(n.g);
+    if (n.rig) n.rig.root.visible = false;
+    n.g.add(rb.root);
+    n.rbRig = rb;
+  }
+
+  // Seated cafe diners playing real motion-captured sit_table_idle / phone_talk clips
+  for (let i = 0; i < diners.length; i++) {
+    const d = diners[i];
+    const entry = pickByIdx(i + 2);
+    const init = resolveRocketboxClip({ speedMs: 0, seated: true, pose: d.pose });
+    const rb = createRocketboxInstance(
+      entry.scene,
+      entry.spec.gender,
+      clipsFor(entry.spec.gender),
+      init.clip,
+      { phaseSeed: i + 17 },
+    );
+    hideFallback(d.g);
+    if (d.rig) d.rig.root.visible = false;
+    d.g.add(rb.root);
+    d.rbRig = rb;
   }
 }
