@@ -30,7 +30,7 @@ export interface HumanRigInstance {
   currentClip: HumanClipName;
   setClip: (name: HumanClipName, fadeSec?: number) => void;
   setHeadLookYaw: (yawRad: number) => void;
-  update: (dt: number, distMeters?: number) => void;
+  update: (dt: number, distMeters?: number, timeScale?: number) => void;
   dispose: () => void;
 }
 
@@ -86,9 +86,9 @@ export function resolveHumanClip(params: {
   if (params.seated) return 'Sit';
   if (!params.onGround) return 'Jump';
   if (params.waving) return 'Wave';
-  if (params.speedMs >= 10.5) return 'Sprint';
-  if (params.speedMs >= 4.2) return 'Jog';
-  if (params.speedMs >= 0.25) return 'Walk';
+  if (params.speedMs >= 7.8) return 'Sprint';
+  if (params.speedMs >= 4.8) return 'Jog';
+  if (params.speedMs >= 0.20) return 'Walk';
   return 'Idle';
 }
 
@@ -319,10 +319,11 @@ export function createHumanRigInstance(
     setHeadLookYaw(yawRad: number) {
       headYawTarget = THREE.MathUtils.clamp(yawRad, -0.61, 0.61); // +-35 deg
     },
-    update(dt: number, distMeters = 0) {
+    update(dt: number, distMeters = 0, timeScale = 1) {
       const { stepDt, nextAccum } = computeThrottledDelta(dt, accumDt, distMeters);
       accumDt = nextAccum;
       if (stepDt > 0) {
+        mixer.timeScale = THREE.MathUtils.clamp(timeScale, 0.25, 1.85);
         mixer.update(stepDt);
         if (headBone) {
           headYawCurrent += (headYawTarget - headYawCurrent) * Math.min(1, stepDt * 7.5);

@@ -25,6 +25,9 @@ import {
 import { resolveHumanClip } from './living/humanRig';
 import { plane } from './player/planeController';
 import { resolveCollisions } from './player/walkController';
+import {
+  GTA_MOVE, computeAutoRecenterDelta, computeGtaCameraTarget, shortestAngleDelta, stepWalkVelocity,
+} from './player/cameraController';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
@@ -132,17 +135,28 @@ function animate() {
         driveCtrl.position.z + cosH * 18,
       );
     } else {
+      // Auto-recenter Drive Mode mouse orbit back behind bumper after 1.6 s idle (GTA driving feel)
+      state.driveCamIdleSec += dt;
+      if (!runtime.dragging && state.driveCamIdleSec >= 1.6) {
+        const rec = 1 - Math.exp(-3.2 * dt);
+        state.driveYawOffset += (0 - state.driveYawOffset) * rec;
+        state.drivePitchOffset += (0 - state.drivePitchOffset) * rec;
+        if (Math.abs(state.driveYawOffset) < 0.002) state.driveYawOffset = 0;
+      }
+      const camYaw = driveCtrl.headingYaw + state.driveYawOffset;
+      const sinC = Math.sin(camYaw);
+      const cosC = Math.cos(camYaw);
       const driftLag = driveCtrl.isDrifting ? 6.2 : 8.8;
-      const wantCamX = driveCtrl.position.x - sinH * 7.2;
-      const wantCamZ = driveCtrl.position.z - cosH * 7.2;
-      const wantCamY = Math.max(1.45, driveCtrl.position.y + 2.85);
+      const wantCamX = driveCtrl.position.x - sinC * 7.2;
+      const wantCamZ = driveCtrl.position.z - cosC * 7.2;
+      const wantCamY = Math.max(1.45, driveCtrl.position.y + 2.75 + state.drivePitchOffset * 4.2);
       if (runtime.snapCamNextFrame) {
         camera.position.set(wantCamX, wantCamY, wantCamZ);
         runtime.snapCamNextFrame = false;
       } else {
         camera.position.lerp(new THREE.Vector3(wantCamX, wantCamY, wantCamZ), 1 - Math.exp(-driftLag * dt));
       }
-      camera.lookAt(driveCtrl.position.x + sinH * 3.2, driveCtrl.position.y + 0.85, driveCtrl.position.z + cosH * 3.2);
+      camera.lookAt(driveCtrl.position.x + sinH * 2.4, driveCtrl.position.y + 0.9, driveCtrl.position.z + cosH * 2.4);
     }
   } else if (state.planeMode) {
     // Git City-inspired clean-room flight mechanics:
@@ -229,9 +243,10 @@ function animate() {
 
     // Fixed-arm chase camera: smooth ONLY yaw (shortest-arc) and height lag so it never overshoots speed!
     if (!runtime.dragging) {
-      const yawDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
-      state.yaw += yawDiff * (1 - Math.exp(-6.0 * dt));
+      const yawDiff = shortestAngleDelta(state.targetYaw, state.charYaw);
+      state.targetYaw += yawDiff * (1 - Math.exp(-6.0 * dt));
     }
+    state.yaw += shortestAngleDelta(state.yaw, state.targetYaw) * (1 - Math.exp(-16.0 * dt));
     if (state.planeCamY === null) state.planeCamY = state.pos.y + 4.0;
     state.planeCamY += (state.pos.y + 4.0 - state.planeCamY) * (1 - Math.exp(-4.5 * dt));
     const camArm = state.camDist * (1 + 0.12 * speedK);
@@ -244,41 +259,62 @@ function animate() {
     );
     camera.lookAt(state.pos.x + fx * 8, state.pos.y + 1.8, state.pos.z + fz * 8);
   } else {
-    // Compute camera-relative walking vector
+    // Smooth GTA camera look damping toward mouse target angles
+    state.mouseIdleSec += dt;
+    const lookK = 1 - Math.exp(-GTA_MOVE.camLookSmoothRate * dt);
+    state.yaw += shortestAngleDelta(state.yaw, state.targetYaw) * lookK;
+    state.pitch += (state.targetPitch - state.pitch) * lookK;
+
+    // Camera-relative walking vector
     forward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
     right.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    const fwdIn = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+    const sideIn = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
     moveDir.set(0, 0, 0);
-    if (keys['KeyW'] || keys['ArrowUp']) moveDir.add(forward);
-    if (keys['KeyS'] || keys['ArrowDown']) moveDir.sub(forward);
-    if (keys['KeyD'] || keys['ArrowRight']) moveDir.add(right);
-    if (keys['KeyA'] || keys['ArrowLeft']) moveDir.sub(right);
+    if (fwdIn !== 0) moveDir.addScaledVector(forward, fwdIn);
+    if (sideIn !== 0) moveDir.addScaledVector(right, sideIn);
 
-    const moving = moveDir.lengthSq() > 0.001;
-    const running = keys['ShiftLeft'] || keys['ShiftRight'];
-    const speed = running ? 15.5 : 7.8;
+    const hasInput = moveDir.lengthSq() > 0.001;
+    const running = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    const slowWalk = !!(keys['AltLeft'] || keys['AltRight']);
+    const targetSpeed = hasInput
+      ? (running ? GTA_MOVE.sprintSpeed : (slowWalk ? GTA_MOVE.slowWalkSpeed : GTA_MOVE.walkSpeed))
+      : 0;
+    if (hasInput) moveDir.normalize();
+
+    // Smooth GTA inertia velocity (snappy accel/decel + lighter mid-air steering)
+    const vel = stepWalkVelocity(state.velX, state.velZ, moveDir.x, moveDir.z, targetSpeed, state.onGround, dt);
+    state.velX = vel.vx;
+    state.velZ = vel.vz;
+    const moving = vel.speed > 0.15;
 
     if (moving) {
-      moveDir.normalize();
-      const [nx, nz] = resolveCollisions(state.pos.x + moveDir.x * speed * dt, state.pos.z + moveDir.z * speed * dt, state.pos.y, 0.25);
+      const [nx, nz] = resolveCollisions(state.pos.x + state.velX * dt, state.pos.z + state.velZ * dt, state.pos.y, 0.25);
       state.pos.x = nx;
       state.pos.z = nz;
-      const targetYaw = Math.atan2(-moveDir.x, -moveDir.z);
-      let diff = targetYaw - state.charYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      state.charYaw += diff * Math.min(1, dt * 12);
-      state.walkPhase += dt * (running ? 14 : 9);
-      // Smooth GTA-style camera follow behind character heading!
-      if (!runtime.dragging && document.pointerLockElement !== renderer.domElement && !state.firstPerson) {
-        const camDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
-        state.yaw += camDiff * (1 - Math.exp(-4.6 * dt));
-      }
+      // Rotate smoothly toward actual velocity direction (zero snap-spin!)
+      const targetYaw = Math.atan2(-state.velX, -state.velZ);
+      const diff = shortestAngleDelta(state.charYaw, targetYaw);
+      state.charYaw += diff * (1 - Math.exp(-GTA_MOVE.turnRate * dt));
+      state.walkPhase += dt * (vel.speed * 1.9);
+    }
+
+    // GTA camera auto-recenter ONLY when moving forward & mouse idle >= 1.6 s (never spins on A/D strafe!)
+    if (!runtime.dragging && document.pointerLockElement !== renderer.domElement && !state.firstPerson) {
+      const recDelta = computeAutoRecenterDelta(
+        state.charYaw,
+        state.targetYaw,
+        fwdIn > 0 && Math.abs(sideIn) === 0,
+        state.mouseIdleSec,
+        dt,
+      );
+      if (recDelta !== 0) state.targetYaw += recDelta;
     }
 
     // Gravity & plaza step-up + landing squash / dust puffs / footstep audio!
     const wasOnGround = state.onGround;
     const prevVy = state.velY;
-    state.velY -= 21.0 * dt;
+    state.velY -= GTA_MOVE.gravity * dt;
     state.pos.y += state.velY * dt;
     const groundY = getGroundHeight(state.pos.x, state.pos.z);
     if (state.pos.y <= groundY) {
@@ -297,11 +333,11 @@ function animate() {
       spawnDustBurst(state.pos.x, groundY, state.pos.z, 3, 0.65);
     }
     if (moving && state.onGround) {
-      playFootstep(running);
-      if (running) {
+      playFootstep(vel.speed >= 6.5);
+      if (vel.speed >= 7.2) {
         livingState.sprintDustTimer -= dt;
         if (livingState.sprintDustTimer <= 0) {
-          livingState.sprintDustTimer = 0.26;
+          livingState.sprintDustTimer = 0.24;
           spawnDustBurst(state.pos.x, state.pos.y, state.pos.z, 2, 0.45);
         }
       }
@@ -310,24 +346,26 @@ function animate() {
     livingState.squashY += (1.0 - livingState.squashY) * (1 - Math.exp(-14 * dt));
     livingState.camDipY += (0.0 - livingState.camDipY) * (1 - Math.exp(-12 * dt));
 
-    // Animate character rig (crossfade SkinnedMesh GLB when loaded, procedural limbs fallback)
+    // Animate character rig with speed-matched cadence (zero moonwalking!)
     player.root.position.copy(state.pos);
     player.root.rotation.y = state.charYaw;
     player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
     if (player.rig) {
       const pClip = resolveHumanClip({
-        speedMs: moving ? speed : 0,
+        speedMs: vel.speed,
         onGround: state.onGround,
       });
+      const refSpeed = pClip === 'Sprint' ? GTA_MOVE.sprintSpeed : (pClip === 'Jog' ? 6.2 : GTA_MOVE.walkSpeed);
+      const timeScale = pClip === 'Idle' || pClip === 'Jump' ? 1.0 : vel.speed / refSpeed;
       player.rig.setClip(pClip, pClip === 'Jump' ? 0.12 : 0.20);
-      player.rig.update(dt, 0);
+      player.rig.update(dt, 0, timeScale);
     } else if (moving && state.onGround) {
-      const swing = Math.sin(state.walkPhase) * (running ? 0.85 : 0.55);
+      const swing = Math.sin(state.walkPhase) * Math.min(0.9, vel.speed / 10);
       player.legL.rotation.x = swing;
       player.legR.rotation.x = -swing;
       player.armL.rotation.x = -swing * 0.8;
       player.armR.rotation.x = swing * 0.8;
-      player.body.position.y = Math.abs(Math.sin(state.walkPhase * 2)) * 0.06;
+      player.body.position.y = Math.abs(Math.sin(state.walkPhase * 2)) * 0.05;
     } else {
       const damp = Math.exp(-10 * dt);
       player.legL.rotation.x *= damp;
@@ -337,9 +375,9 @@ function animate() {
       player.body.position.y = Math.sin(runtime.clock.elapsedTime * 2.2) * 0.015;
     }
 
-    // Position camera (3rd-person orbit or 1st-person eye-level)
+    // Position camera (GTA over-the-shoulder 3rd-person orbit or crisp 1st-person eye-level)
     if (state.firstPerson) {
-      camera.position.set(state.pos.x, state.pos.y + 1.66 + livingState.camDipY, state.pos.z);
+      camera.position.set(state.pos.x, state.pos.y + 1.62 + livingState.camDipY, state.pos.z);
       const lookAtPt = new THREE.Vector3(
         camera.position.x - Math.sin(state.yaw) * Math.cos(state.pitch) * 10,
         camera.position.y + Math.sin(state.pitch) * 10,
@@ -347,34 +385,39 @@ function animate() {
       );
       camera.lookAt(lookAtPt);
     } else {
-      const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9 + livingState.camDipY, state.pos.z);
-      // Pull 3rd-person camera smoothly closer if a building wall sits behind the player!
-      let targetDist = state.camDist;
-      const sinY = Math.sin(state.yaw), cosY = Math.cos(state.yaw), cosP = Math.cos(state.pitch);
-      for (let step = 1.0; step >= 0.25; step -= 0.15) {
-        const testX = pivot.x + sinY * cosP * (state.camDist * step);
-        const testZ = pivot.z + cosY * cosP * (state.camDist * step);
-        let blocked = false;
-        for (const c of colliders) {
-          if (c.maxY !== undefined && pivot.y > c.maxY) continue;
-          if (testX > c.minX + 0.1 && testX < c.maxX - 0.1 && testZ > c.minZ + 0.1 && testZ < c.maxZ - 0.1) {
-            blocked = true; break;
+      const camTarget = computeGtaCameraTarget({
+        posX: state.pos.x,
+        posY: state.pos.y,
+        posZ: state.pos.z,
+        yaw: state.yaw,
+        pitch: state.pitch,
+        desiredDist: state.camDist,
+        camDipY: livingState.camDipY,
+        getGroundHeight,
+        isBlocked: (tx, ty, tz) => {
+          for (const c of colliders) {
+            if (c.maxY !== undefined && ty > c.maxY) continue;
+            if (c.minY !== undefined && ty < c.minY) continue;
+            if (tx > c.minX - 0.15 && tx < c.maxX + 0.15 && tz > c.minZ - 0.15 && tz < c.maxZ + 0.15) {
+              return true;
+            }
           }
-        }
-        if (!blocked) { targetDist = state.camDist * step; break; }
-        targetDist = state.camDist * 0.22;
-      }
-      const camX = pivot.x + sinY * cosP * targetDist;
-      const camZ = pivot.z + cosY * cosP * targetDist;
-      const camGround = getGroundHeight(camX, camZ);
-      const camY = Math.max(camGround + 0.65, pivot.y - Math.sin(state.pitch) * targetDist + 1.0);
-      if (runtime.snapCamNextFrame) {
-        camera.position.set(camX, camY, camZ);
+          if (ty < 1.3) {
+            for (const tc of tableColliders) {
+              if (Math.hypot(tx - tc.x, tz - tc.z) < tc.r + 0.1) return true;
+            }
+          }
+          return false;
+        },
+      });
+      if (runtime.snapCamNextFrame || camTarget.blocked) {
+        // Snap immediately when pulled in by a wall so camera never clips inside buildings!
+        camera.position.copy(camTarget.targetPos);
         runtime.snapCamNextFrame = false;
       } else {
-        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-14 * dt));
+        camera.position.lerp(camTarget.targetPos, 1 - Math.exp(-16 * dt));
       }
-      camera.lookAt(pivot);
+      camera.lookAt(camTarget.pivot);
     }
   }
 

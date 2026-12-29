@@ -187,7 +187,11 @@ export function flyToLandmark(fly: any) {
   state.planeBank = 0;
   state.planeYawRate = 0;
   state.planeClimbRate = 0;
+  state.targetYaw = state.yaw;
+  state.targetPitch = state.pitch;
+  state.velX = 0;
   state.velY = 0;
+  state.velZ = 0;
   runtime.snapCamNextFrame = true;
 }
 document.getElementById('info-close')!.addEventListener('click', (e) => { infoCard.classList.remove('open'); (e.currentTarget as HTMLElement | null)?.blur(); });
@@ -198,9 +202,13 @@ infoVisitBtn.addEventListener('click', (e) => {
   if (state.planeMode) togglePlaneMode();
   state.pos.set(activeVisitTarget.pos[0], activeVisitTarget.pos[1], activeVisitTarget.pos[2]);
   state.yaw = activeVisitTarget.yaw;
+  state.targetYaw = activeVisitTarget.yaw;
   state.charYaw = activeVisitTarget.yaw;
   state.pitch = activeVisitTarget.pitch;
+  state.targetPitch = activeVisitTarget.pitch;
+  state.velX = 0;
   state.velY = 0;
+  state.velZ = 0;
   runtime.snapCamNextFrame = true;
 });
 window.addEventListener('keydown', (e) => {
@@ -211,12 +219,26 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('mousedown', (e) => {
-  runtime.dragging = true; runtime.downX = e.clientX; runtime.downY = e.clientY; runtime.lastX = e.clientX; runtime.lastY = e.clientY;
+  if (e.button !== 0 && e.button !== 2) return;
+  runtime.dragging = true;
+  runtime.dragButton = e.button;
+  runtime.downX = e.clientX;
+  runtime.downY = e.clientY;
+  runtime.lastX = e.clientX;
+  runtime.lastY = e.clientY;
+});
+renderer.domElement.addEventListener('dblclick', () => {
+  if (document.pointerLockElement === renderer.domElement) {
+    document.exitPointerLock?.();
+  } else {
+    renderer.domElement.requestPointerLock?.();
+  }
 });
 const lmHitTmp = new THREE.Vector3();
 window.addEventListener('mouseup', (e) => {
-  if (runtime.dragging && Math.hypot(e.clientX - runtime.downX, e.clientY - runtime.downY) < 6 && document.pointerLockElement !== renderer.domElement) {
+  if (runtime.dragging && runtime.dragButton === 0 && Math.hypot(e.clientX - runtime.downX, e.clientY - runtime.downY) < 6 && document.pointerLockElement !== renderer.domElement) {
     pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
@@ -239,16 +261,26 @@ window.addEventListener('mouseup', (e) => {
   }
   runtime.dragging = false;
 });
+const applyLookDelta = (dx: number, dy: number, sensYaw: number, sensPitch: number) => {
+  if (state.driveMode) {
+    state.driveYawOffset -= dx * sensYaw;
+    state.drivePitchOffset = THREE.MathUtils.clamp(state.drivePitchOffset + dy * sensPitch, -0.35, 0.55);
+    state.driveCamIdleSec = 0;
+  } else {
+    state.targetYaw -= dx * sensYaw;
+    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch - dy * sensPitch, -0.88, 0.68);
+    state.mouseIdleSec = 0;
+  }
+};
 window.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === renderer.domElement) {
-    state.yaw -= e.movementX * 0.0028;
-    state.pitch = THREE.MathUtils.clamp(state.pitch - e.movementY * 0.0022, -0.75, 0.82);
+    applyLookDelta(e.movementX, e.movementY, 0.0024, 0.0020);
   } else if (runtime.dragging) {
     const dx = e.clientX - runtime.lastX;
     const dy = e.clientY - runtime.lastY;
-    runtime.lastX = e.clientX; runtime.lastY = e.clientY;
-    state.yaw -= dx * 0.005;
-    state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.004, -0.75, 0.82);
+    runtime.lastX = e.clientX;
+    runtime.lastY = e.clientY;
+    applyLookDelta(dx, dy, 0.0046, 0.0038);
   }
 });
 renderer.domElement.addEventListener('wheel', (e) => {
@@ -258,6 +290,6 @@ renderer.domElement.addEventListener('wheel', (e) => {
     if (state.planeThrottle < 4 && e.deltaY > 0) state.planeThrottle = 0;
     if (state.planeThrottle === 0 && e.deltaY < 0) state.planeThrottle = 10;
   } else {
-    state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.008, 2.2, 22.0);
+    state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.006, 2.2, 14.0);
   }
 }, { passive: true });
