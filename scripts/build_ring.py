@@ -49,6 +49,7 @@ CACHE_DIR = ROOT / "data" / "cache"
 ENRICHED_DIR = ROOT / "build" / "enriched"
 RAW_GLB_DIR = ROOT / "build" / "tiles_ring"
 MASK_PATH = ROOT / "data" / "hero_exclusion_mask.geojson"
+RESTRICTED_PATH = ROOT / "data" / "restricted_zones.geojson"
 PILOT_OSM_PATH = ROOT / "data" / "tiles" / "cyber-city.json"
 MANIFEST_URL = "https://storage.googleapis.com/open-buildings-temporal-data/v1/manifests/39_EPSG_32643_2023_06_30.json"
 
@@ -302,6 +303,7 @@ def main() -> int:
     parser.add_argument("--tiles", nargs="+", required=True)
     parser.add_argument("--blender", default=r"D:\Blender\blender.exe")
     parser.add_argument("--out-dir", default="tiles")
+    parser.add_argument("--check-restricted-only", action="store_true", help="Only evaluate restricted-zone guard on requested tiles")
     args = parser.parse_args()
 
     out_dir = ROOT / args.out_dir
@@ -310,13 +312,51 @@ def main() -> int:
     RAW_GLB_DIR.mkdir(parents=True, exist_ok=True)
 
     tile_specs = {tid: parse_tile_id(tid) for tid in args.tiles}
+    to_wgs = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
+    to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
+
+    # Enforce Delhi-NCR restricted-zone guard BEFORE downloading or extruding any tile
+    excl_zones: list[tuple[str, Polygon]] = []
+    mask_zones: list[tuple[str, Polygon]] = []
+    if RESTRICTED_PATH.exists():
+        rfc = json.loads(RESTRICTED_PATH.read_text(encoding="utf-8"))
+        for feat in rfc.get("features", []):
+            props = feat.get("properties", {})
+            gw = shape(feat["geometry"])
+            coords_u = [to_utm.transform(x, y) for x, y in gw.exterior.coords]
+            pu = Polygon(coords_u)
+            if props.get("policy") == "exclude_tile":
+                excl_zones.append((props.get("id", "restricted"), pu))
+            elif props.get("policy") == "mask_footprints":
+                mask_zones.append((props.get("id", "restricted"), pu))
+
+    blocked_tiles: dict[str, str] = {}
+    allowed_tiles: list[str] = []
+    for tid in args.tiles:
+        et, nt = tile_specs[tid]
+        tbox = Polygon([(et, nt), (et + TILE_SIZE, nt), (et + TILE_SIZE, nt + TILE_SIZE), (et, nt + TILE_SIZE)])
+        hit = next((zid for zid, zp in excl_zones if tbox.intersects(zp)), None)
+        if hit:
+            blocked_tiles[tid] = hit
+            print(f"[restricted] BLOCKED tile {tid} (intersects exclude_tile zone: {hit})")
+        else:
+            allowed_tiles.append(tid)
+
+    if args.check_restricted_only:
+        print(f"[restricted] Check complete: allowed={len(allowed_tiles)}, blocked={len(blocked_tiles)}")
+        return 0 if not blocked_tiles else 2
+
+    if not allowed_tiles:
+        print("[restricted] All requested tiles are restricted — nothing to build.")
+        return 2
+
+    args.tiles = allowed_tiles
+    tile_specs = {tid: tile_specs[tid] for tid in args.tiles}
     e_min = min(v[0] for v in tile_specs.values()) - 100
     n_min = min(v[1] for v in tile_specs.values()) - 100
     e_max = max(v[0] for v in tile_specs.values()) + TILE_SIZE + 100
     n_max = max(v[1] for v in tile_specs.values()) + TILE_SIZE + 100
 
-    to_wgs = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
-    to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
     corners = [to_wgs.transform(x, y) for x, y in [(e_min, n_min), (e_max, n_min), (e_max, n_max), (e_min, n_max)]]
     bbox_wgs = (min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners))
 
@@ -441,6 +481,7 @@ def main() -> int:
                     "height_source": hs,
                     "area_m2": round(poly.area, 1),
                     "exclude_hero": bool(poly.intersects(mask_utm)),
+                    "exclude_restricted": any(poly.intersects(zp) for _, zp in mask_zones),
                     "exterior_xy": ext_xy,
                     "holes_xy": holes_xy,
                 })
@@ -509,6 +550,10 @@ def main() -> int:
             st[f"tris_lod{lod}"] = tris
             st[f"bytes_lod{lod}"] = nbytes
         manifest_tiles.append(entry)
+
+    for btid, zreason in blocked_tiles.items():
+        et, nt = parse_tile_id(btid)
+        manifest_tiles.append({"id": btid, "origin_utm": [et, nt], "restricted": True, "restricted_reason": zreason})
 
     # 7. Save manifest & ring_stats, then run validate_tiles.py gate
     manifest_path = out_dir / "manifest.json"

@@ -1,0 +1,14 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://thesmartcity.pages.dev",
+      "https://*.thesmartcity.pages.dev",
+      "http://localhost:8000",
+      "http://127.0.0.1:8000"
+    ],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range", "If-None-Match", "Origin"],
+    "ExposeHeaders": ["ETag", "Content-Length", "Accept-Ranges"],
+    "MaxAgeSeconds": 86400
+  }
+]

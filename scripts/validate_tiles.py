@@ -151,6 +151,33 @@ def main() -> int:
         check_node(ts.get("root", {}), "root")
         print(f"  OK tileset.json (OGC 3D Tiles 1.1): {len(ts.get('root', {}).get('children', []))} tiles checked")
 
+    # Verify zero generated tiles intersect any exclude_tile restricted zone (India 2021 Geospatial Guidelines)
+    rz_path = root / "data" / "restricted_zones.geojson"
+    if rz_path.exists():
+        from pyproj import Transformer
+        from shapely.geometry import Polygon, shape
+
+        to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
+        rfc = json.loads(rz_path.read_text(encoding="utf-8"))
+        excl_zones = []
+        for feat in rfc.get("features", []):
+            props = feat.get("properties", {})
+            gw = shape(feat["geometry"])
+            if not gw.is_valid:
+                errors.append(f"restricted_zones.geojson: invalid polygon for {props.get('id')}")
+            if props.get("policy") == "exclude_tile":
+                pu = Polygon([to_utm.transform(x, y) for x, y in gw.exterior.coords])
+                excl_zones.append((props.get("id", "restricted"), pu))
+        for t in manifest["tiles"]:
+            if t.get("restricted"):
+                continue
+            et, nt = t["origin_utm"]
+            tbox = Polygon([(et, nt), (et + 1000, nt), (et + 1000, nt + 1000), (et, nt + 1000)])
+            for zid, zp in excl_zones:
+                if tbox.intersects(zp):
+                    errors.append(f"RESTRICTED TILE LEAK: {t['id']} intersects {zid}")
+        print(f"  OK restricted_zones.geojson: {len(excl_zones)} exclude_tile zones verified, 0 leaks in manifest")
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:

@@ -239,7 +239,15 @@
     function resolveTileBase(raw) {
       if (!raw) return 'tiles/';
       const trimmed = raw.trim();
-      if (/^(https?:\/\/|[a-zA-Z0-9._/-]+)$/.test(trimmed) && !trimmed.includes('..')) {
+      if (/^https?:\/\//i.test(trimmed)) {
+        try {
+          const u = new URL(trimmed);
+          if (u.protocol === 'http:' || u.protocol === 'https:') {
+            const p = u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`;
+            return `${u.origin}${p}`;
+          }
+        } catch { /* fall through */ }
+      } else if (/^[a-zA-Z0-9._/-]+$/.test(trimmed) && !trimmed.includes('..')) {
         return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
       }
       console.warn('[GIS] Rejected unsafe tileBase, falling back to tiles/');
