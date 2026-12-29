@@ -62,22 +62,24 @@ def collect_uploads(tiles_dir: Path) -> list[dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--tiles-dir", default="tiles", help="Directory containing GLBs, manifest.json, and tileset.json")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", default=True, help="Plan only (default, zero network calls)")
     mode.add_argument("--execute", action="store_true", help="Upload to Cloudflare R2 (requires env credentials)")
     args = parser.parse_args()
     do_execute = bool(args.execute)
+    tiles_dir = (ROOT / args.tiles_dir).resolve()
 
     # Mandatory pre-flight validation gate (including restricted-zone checks)
     print("[sync_r2] Running mandatory validate_tiles.py pre-flight gate...")
     res = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "validate_tiles.py"), "--manifest", "tiles/manifest.json", "--tileset", "tiles/tileset.json", "--root", str(ROOT)],
+        [sys.executable, str(ROOT / "scripts" / "validate_tiles.py"), "--tiles-dir", str(tiles_dir), "--root", str(ROOT)],
     )
     if res.returncode != 0:
         print("[sync_r2] ABORTED: validate_tiles.py failed.")
         return res.returncode
 
-    items = collect_uploads(TILES_DIR)
+    items = collect_uploads(tiles_dir)
     total_bytes = sum(it["bytes"] for it in items)
     glb_items = [it for it in items if it["r2_key"].endswith(".glb")]
     glb_bytes = sum(it["bytes"] for it in glb_items)

@@ -8,14 +8,13 @@ Cloudflare Pages, or on Cloudflare R2 with 3DTilesRendererJS.
 
 from __future__ import annotations
 
+import argparse
 import json
 import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIGIN_PATH = ROOT / "data" / "world_origin.json"
-MANIFEST_PATH = ROOT / "tiles" / "manifest.json"
-OUT_PATH = ROOT / "tiles" / "tileset.json"
 
 
 def glb_max_y(path: Path) -> float:
@@ -41,8 +40,15 @@ def glb_max_y(path: Path) -> float:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tiles-dir", default="tiles")
+    args = parser.parse_args()
+    tiles_dir = (ROOT / args.tiles_dir).resolve()
+    manifest_path = tiles_dir / "manifest.json"
+    out_path = tiles_dir / "tileset.json"
+
     origin = json.loads(ORIGIN_PATH.read_text(encoding="utf-8"))
-    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     e0 = float(origin["primary_anchor"]["easting"])
     n0 = float(origin["primary_anchor"]["northing"])
     tile_size = float(origin["tile_size_m"])
@@ -53,13 +59,15 @@ def main() -> int:
     max_z = 20.0
 
     for t in manifest["tiles"]:
+        if t.get("restricted"):
+            continue
         tid = t["id"]
         et, nt = float(t["origin_utm"][0]), float(t["origin_utm"][1])
         dx = round(et - e0, 3)
         dy = round(nt - n0, 3)
         lod1_name = Path(t["lod1"]).name
         lod2_name = Path(t["lod2"]).name
-        h_max = glb_max_y(ROOT / t["lod1"])
+        h_max = glb_max_y(tiles_dir / lod1_name)
         h_half = round(max(h_max, 20.0) / 2.0, 2)
 
         min_x = min(min_x, dx)
@@ -120,8 +128,8 @@ def main() -> int:
             "children": children,
         },
     }
-    OUT_PATH.write_text(json.dumps(tileset, indent=2), encoding="utf-8")
-    print(f"Generated {OUT_PATH} ({len(children)} tiles, root span {hx*2:.0f}x{hy*2:.0f}x{max_z:.1f} m)")
+    out_path.write_text(json.dumps(tileset, indent=2), encoding="utf-8")
+    print(f"Generated {out_path} ({len(children)} tiles, root span {hx*2:.0f}x{hy*2:.0f}x{max_z:.1f} m)")
     return 0
 
 

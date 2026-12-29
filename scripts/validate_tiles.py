@@ -84,13 +84,21 @@ def inspect_glb(path: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--tiles-dir", default=None, help="Shorthand to validate manifest.json & tileset.json inside this directory")
     parser.add_argument("--manifest", default="tiles/manifest.json")
     parser.add_argument("--tileset", default="tiles/tileset.json")
     parser.add_argument("--root", default=".")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
-    manifest = json.loads((root / args.manifest).read_text(encoding="utf-8"))
+    if args.tiles_dir:
+        td = (root / args.tiles_dir).resolve()
+        manifest_path = td / "manifest.json"
+        ts_path = td / "tileset.json"
+    else:
+        manifest_path = (root / args.manifest).resolve()
+        ts_path = (root / args.tileset).resolve()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     errors: list[str] = []
     checked = 0
 
@@ -100,7 +108,8 @@ def main() -> int:
             rel = t.get(lod_key)
             if not rel:
                 continue
-            p = root / rel
+            # Prefer tiles_dir-relative lookup when --tiles-dir is set
+            p = (manifest_path.parent / Path(rel).name) if args.tiles_dir else (root / rel)
             if not p.exists():
                 errors.append(f"{tid} {lod_key}: missing file {p}")
                 continue
@@ -130,7 +139,6 @@ def main() -> int:
             )
 
     # Verify OGC 3D Tiles 1.1 tileset.json when present
-    ts_path = root / args.tileset
     if ts_path.exists():
         ts = json.loads(ts_path.read_text(encoding="utf-8"))
         if ts.get("asset", {}).get("version") != "1.1":

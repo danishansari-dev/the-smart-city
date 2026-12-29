@@ -1,0 +1,159 @@
+name: Build Tiles (Headless Blender)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tiles:
+        description: "Space-separated EPSG:32643 tile IDs (max 25, e.g. E704_N3154 E704_N3153)"
+        required: true
+        type: string
+        default: "E704_N3154"
+      skip_overpass:
+        description: "Skip live Overpass OSM height query (recommended if Overpass rate-limits CI)"
+        required: false
+        type: boolean
+        default: true
+      upload_to_r2:
+        description: "Upload validated tiles to Cloudflare R2 (requires R2_* repo secrets; false = dry-run)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-tiles
+  cancel-in-progress: false
+
+env:
+  BLENDER_MAJOR_MINOR: "5.3"
+  BLENDER_VERSION: "5.3.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-tiles.txt
+
+      - name: Install build dependencies
+        run: pip install -r requirements-tiles.txt
+
+      - name: Sanitize tile inputs & pre-check restricted zones
+        env:
+          RAW_TILES: ${{ inputs.tiles }}
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, sys
+          raw = os.environ["RAW_TILES"].strip()
+          tokens = raw.split()
+          if not (1 <= len(tokens) <= 25):
+              sys.exit(f"Invalid tile count: {len(tokens)} (must be 1..25)")
+          for t in tokens:
+              if not re.match(r"^E\d{3,4}_N\d{4}$", t):
+                  sys.exit(f"Rejected invalid tile ID: {t!r}")
+          res = subprocess.run([sys.executable, "scripts/build_ring.py", "--tiles", *tokens, "--check-restricted-only"])
+          if res.returncode != 0:
+              sys.exit("Dispatch blocked by restricted_zones.geojson guard.")
+          print("Sanitized tile list OK:", " ".join(tokens))
+          PY
+
+      - name: Install Linux headless libraries for Blender
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends \
+            libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libglu1-mesa libxkbcommon0 libsm6
+
+      - name: Cache Blender Linux x64 tarball
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender
+          key: blender-linux-${{ env.BLENDER_VERSION }}
+
+      - name: Download & extract Blender ${{ env.BLENDER_VERSION }}
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /opt/blender
+          curl -fsSL "https://download.blender.org/release/Blender${BLENDER_MAJOR_MINOR}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
+            | tar -xJ --strip-components=1 -C /opt/blender
+
+      - name: Verify headless Blender
+        run: /opt/blender/blender --version
+
+      - name: Set up Node 20 & @gltf-transform/cli
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install @gltf-transform/cli
+        run: npm install -g @gltf-transform/cli@4
+
+      - name: Build tiles in isolated build/ci_tiles directory
+        env:
+          RAW_TILES: ${{ inputs.tiles }}
+          SKIP_OVERPASS: ${{ inputs.skip_overpass }}
+        run: |
+          read -r -a TILE_ARR <<< "$RAW_TILES"
+          EXTRA_ARGS=()
+          if [ "$SKIP_OVERPASS" = "true" ]; then
+            EXTRA_ARGS+=(--skip-overpass)
+          fi
+          python scripts/build_ring.py \
+            --tiles "${TILE_ARR[@]}" \
+            --blender /opt/blender/blender \
+            --out-dir build/ci_tiles \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Generate OGC 3D Tiles 1.1 tileset.json
+        run: python scripts/generate_tileset_json.py --tiles-dir build/ci_tiles
+
+      - name: Validate built tiles & restricted zones
+        run: python scripts/validate_tiles.py --tiles-dir build/ci_tiles
+
+      - name: Run R2 dry-run sync plan
+        run: python scripts/sync_tiles_r2.py --tiles-dir build/ci_tiles --dry-run
+
+      - name: Optional R2 upload (gated on secrets)
+        if: ${{ inputs.upload_to_r2 == true }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "R2 secrets not configured yet. Follow docs/R2_STREAMING_ARCHITECTURE.md to activate R2."
+            exit 0
+          fi
+          pip install boto3
+          python scripts/sync_tiles_r2.py --tiles-dir build/ci_tiles --execute
+
+      - name: Upload built tiles artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-tiles-${{ github.run_id }}
+          path: |
+            build/ci_tiles/
+            build/r2_sync_plan.json
+          retention-days: 7
+
+      - name: Write GitHub Step Summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          plan = json.loads(Path("build/r2_sync_plan.json").read_text(encoding="utf-8"))
+          print("### Headless Blender Tile Build Summary")
+          print(f"- **Tiles built:** {plan['glb_tile_count']}")
+          print(f"- **Files queued:** {plan['file_count']} ({plan['total_mb']:.3f} MB)")
+          print(f"- **R2 Free Tier used:** {plan['r2_free_tier_pct']:.4f}%")
+          PY

@@ -303,6 +303,7 @@ def main() -> int:
     parser.add_argument("--tiles", nargs="+", required=True)
     parser.add_argument("--blender", default=r"D:\Blender\blender.exe")
     parser.add_argument("--out-dir", default="tiles")
+    parser.add_argument("--skip-overpass", action="store_true", help="Skip live Overpass query and use cached/pilot OSM heights only")
     parser.add_argument("--check-restricted-only", action="store_true", help="Only evaluate restricted-zone guard on requested tiles")
     args = parser.parse_args()
 
@@ -366,7 +367,27 @@ def main() -> int:
     tif_path = CACHE_DIR / "ob25d_2023_3x3_cybercity.tif"
 
     fetch_overture_cached(bbox_wgs, ov_path)
-    osm_raw = fetch_osm_heights_cached(bbox_wgs, osm_h_path)
+    if args.skip_overpass:
+        if osm_h_path.exists():
+            osm_raw = json.loads(osm_h_path.read_text(encoding="utf-8"))
+            print(f"[skip-overpass] reusing cached {osm_h_path.name} ({len(osm_raw)} records)")
+        elif PILOT_OSM_PATH.exists():
+            pd = json.loads(PILOT_OSM_PATH.read_text(encoding="utf-8"))
+            osm_raw = [
+                {
+                    "id": b["id"], "name": b.get("name"), "kind": b.get("kind") or "",
+                    "osm_height": b.get("height_m") if b.get("height_source") == "osm:height" else None,
+                    "osm_levels": b.get("levels"), "polygon": b["polygon"],
+                }
+                for b in pd.get("buildings", [])
+                if b.get("height_source") in ("osm:height", "osm:levels")
+            ]
+            print(f"[skip-overpass] using {len(osm_raw)} pilot OSM height records")
+        else:
+            osm_raw = []
+            print("[skip-overpass] no OSM cache available; proceeding with Overture + Google 2.5D")
+    else:
+        osm_raw = fetch_osm_heights_cached(bbox_wgs, osm_h_path)
     fetch_ob25d_window_cached(e_min, n_min, e_max, n_max, tif_path)
 
     # Load exclusion mask
@@ -577,7 +598,7 @@ def main() -> int:
     print(f"TOTAL 3x3: buildings={tot_b} | LOD1={tot_l1_kb:.1f} KB | LOD2={tot_l2_kb:.1f} KB")
 
     print("\n=== RUNNING VALIDATION GATE ===")
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "validate_tiles.py"), "--manifest", str(manifest_path), "--root", str(ROOT)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "validate_tiles.py"), "--tiles-dir", str(out_dir), "--root", str(ROOT)], check=True)
     return 0
 
 
