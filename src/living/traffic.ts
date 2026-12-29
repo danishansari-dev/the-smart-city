@@ -74,7 +74,7 @@ export function updateTrafficAndStreams(dt: number, nowT: number): void {
     }
     // Exact axle spin: Blender rotated Car_N_Wheel +90 deg X so cylinder axle is local Y (zero sideways tilt!)
     if (c.wheelMeshes) {
-      const dDist = c.dir * c.speed * dt;
+      const dDist = c.localFwd ? c.speed * dt : c.dir * c.speed * dt;
       for (const wm of c.wheelMeshes) {
         wm.mesh.rotateY(-dDist / wm.radius);
       }

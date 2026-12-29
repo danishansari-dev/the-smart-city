@@ -183,6 +183,10 @@ export function flyToLandmark(fly: any) {
   }
   state.planeThrottle = 0;
   state.planeSpeed = 0;
+  state.planePitch = 0;
+  state.planeBank = 0;
+  state.planeYawRate = 0;
+  state.planeClimbRate = 0;
   state.velY = 0;
   runtime.snapCamNextFrame = true;
 }
