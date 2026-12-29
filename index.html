@@ -137,6 +137,7 @@
     <div class="right-actions">
       <button class="btn" id="btn-up" style="display:none;">▲ Up</button>
       <button class="btn" id="btn-down" style="display:none;">▼ Down</button>
+      <button class="btn" id="btn-music" title="Toggle Ambient Music">🔇 Music</button>
       <button class="btn" id="btn-plane">✈ Plane Mode</button>
       <button class="btn" id="btn-time">Sunset</button>
       <button class="btn" id="btn-cam">3rd Person</button>
@@ -262,6 +263,7 @@
         hemiSky: 0xbad0ff, hemiGround: 0x54453c, hemiInt: 1.05,
         sunCol: 0xffcfa0, sunInt: 1.75, fillInt: 0.65,
         envInt: 0.82, exposure: 1.04, bloom: 0.18, winEmit: 1.25, stripEmit: 1.55,
+        stars: 0.25, clouds: 0xffdfc4, rain: false,
       },
       morning: {
         label: 'Morning',
@@ -270,6 +272,7 @@
         hemiSky: 0xfff5e6, hemiGround: 0x7a6c5d, hemiInt: 1.40,
         sunCol: 0xffe6bd, sunInt: 2.25, fillInt: 0.80,
         envInt: 1.10, exposure: 1.06, bloom: 0.08, stripEmit: 0.95, winEmit: 0.35,
+        stars: 0.0, clouds: 0xffffff, rain: false,
       },
       day: {
         label: 'Day',
@@ -278,6 +281,7 @@
         hemiSky: 0xffffff, hemiGround: 0x8c7f70, hemiInt: 1.50,
         sunCol: 0xffffff, sunInt: 2.45, fillInt: 0.85,
         envInt: 1.25, exposure: 1.08, bloom: 0.05, stripEmit: 0.75, winEmit: 0.18,
+        stars: 0.0, clouds: 0xffffff, rain: false,
       },
       night: {
         label: 'Night',
@@ -286,12 +290,145 @@
         hemiSky: 0x6b8cff, hemiGround: 0x2b221c, hemiInt: 0.78,
         sunCol: 0x9ab8ff, sunInt: 0.65, fillInt: 0.45,
         envInt: 0.42, exposure: 1.04, bloom: 0.24, stripEmit: 1.85, winEmit: 1.75,
+        stars: 0.95, clouds: 0x243154, rain: false,
+      },
+      cyberpunk: {
+        label: 'Neon',
+        top: 0x0b0222, mid: 0x2e0b4c, horizon: 0xff2a85,
+        fog: 0x2a0f44, fogDensity: 0.0024,
+        hemiSky: 0x00f0ff, hemiGround: 0xff2a85, hemiInt: 0.95,
+        sunCol: 0xff4da6, sunInt: 1.15, fillInt: 0.85,
+        envInt: 0.72, exposure: 1.06, bloom: 0.30, stripEmit: 2.4, winEmit: 1.9,
+        stars: 1.0, clouds: 0x6b21a8, rain: false,
+      },
+      rain: {
+        label: 'Monsoon',
+        top: 0x0f172a, mid: 0x334155, horizon: 0x64748b,
+        fog: 0x323f54, fogDensity: 0.0036,
+        hemiSky: 0x94a3b8, hemiGround: 0x1e293b, hemiInt: 0.90,
+        sunCol: 0xcbd5e1, sunInt: 0.75, fillInt: 0.55,
+        envInt: 0.85, exposure: 1.02, bloom: 0.20, stripEmit: 1.9, winEmit: 1.55,
+        stars: 0.0, clouds: 0x475569, rain: true,
       },
     };
-    const timeOrder = ['sunset', 'morning', 'day', 'night'];
+    const timeOrder = ['sunset', 'morning', 'day', 'night', 'cyberpunk', 'rain'];
     let timeIdx = 0;
     const upgradedGlassMats = [];
     const accentLightMats = [];
+
+    // Atmospheric Starfield + Drifting Soft Clouds + Monsoon Rain streaks!
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(650 * 3);
+    for (let i = 0; i < 650; i++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(0.18 + Math.random() * 0.82);
+      const r = 340 + Math.random() * 120;
+      starPos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
+      starPos[i * 3 + 1] = Math.cos(ph) * r;
+      starPos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.6, transparent: true, opacity: 0.25, depthWrite: false });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    const cloudGroup = new THREE.Group();
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.95, transparent: true, opacity: 0.52 });
+    for (let i = 0; i < 14; i++) {
+      const cluster = new THREE.Group();
+      const puffs = 3 + (i % 3);
+      for (let p = 0; p < puffs; p++) {
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(7 + Math.random() * 6, 10, 8), cloudMat);
+        mesh.position.set(p * 8 - 8, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 6);
+        mesh.scale.set(1.5, 0.45, 1.0);
+        cluster.add(mesh);
+      }
+      cluster.position.set((Math.random() - 0.5) * 320, 118 + Math.random() * 52, (Math.random() - 0.5) * 260);
+      cloudGroup.add(cluster);
+    }
+    scene.add(cloudGroup);
+
+    const rainCount = 900;
+    const rainGeo = new THREE.BufferGeometry();
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 180;
+      rainPos[i * 3 + 1] = Math.random() * 90;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 160;
+    }
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.45, transparent: true, opacity: 0.65, depthWrite: false });
+    const rainDrops = new THREE.Points(rainGeo, rainMat);
+    rainDrops.visible = false;
+    scene.add(rainDrops);
+
+    // Built-in Web Audio API Ambient Synthwave / Lo-fi Music (zero external downloads!)
+    let audioCtx = null, musicGain = null, musicTimer = null, musicOn = false;
+    function toggleMusic() {
+      const btnM = document.getElementById('btn-music');
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        musicGain = audioCtx.createGain();
+        musicGain.gain.value = 0.0;
+        musicGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      musicOn = !musicOn;
+      if (musicOn) {
+        btnM.textContent = '🔊 Music';
+        btnM.classList.add('primary');
+        musicGain.gain.setTargetAtTime(0.18, audioCtx.currentTime, 0.4);
+        if (!musicTimer) {
+          // Dreamy rotating city-pop / synthwave chord progression (Am7 - Fmaj7 - Cmaj7 - G6)
+          const chords = [
+            [220.0, 261.63, 329.63, 392.0],
+            [174.61, 220.0, 261.63, 329.63],
+            [130.81, 196.0, 246.94, 329.63],
+            [196.0, 246.94, 293.66, 329.63],
+          ];
+          let step = 0;
+          const playChord = () => {
+            if (!musicOn || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const chord = chords[step % chords.length];
+            chord.forEach((freq, i) => {
+              const osc = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              const filt = audioCtx.createBiquadFilter();
+              osc.type = i === 0 ? 'triangle' : 'sine';
+              osc.frequency.setValueAtTime(freq, now);
+              filt.type = 'lowpass';
+              filt.frequency.setValueAtTime(state.planeMode ? 1200 : 780, now);
+              g.gain.setValueAtTime(0.001, now);
+              g.gain.linearRampToValueAtTime(i === 0 ? 0.22 : 0.10, now + 0.8);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 3.9);
+              osc.connect(filt); filt.connect(g); g.connect(musicGain);
+              osc.start(now); osc.stop(now + 4.0);
+            });
+            // Soft sparkle arpeggio note on top
+            const arpFreq = chord[(step * 3) % chord.length] * 2;
+            const aOsc = audioCtx.createOscillator();
+            const aGain = audioCtx.createGain();
+            aOsc.type = 'sine';
+            aOsc.frequency.setValueAtTime(arpFreq, now + 0.5);
+            aGain.gain.setValueAtTime(0.001, now + 0.5);
+            aGain.gain.linearRampToValueAtTime(0.045, now + 0.65);
+            aGain.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+            aOsc.connect(aGain); aGain.connect(musicGain);
+            aOsc.start(now + 0.5); aOsc.stop(now + 2.5);
+            step++;
+          };
+          playChord();
+          musicTimer = setInterval(playChord, 3800);
+        }
+      } else {
+        btnM.textContent = '🔇 Music';
+        btnM.classList.remove('primary');
+        musicGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.25);
+      }
+      btnM.blur();
+    }
+    document.getElementById('btn-music').addEventListener('click', toggleMusic);
 
     function applyTimeMode(key) {
       const m = TIME_MODES[key];
@@ -310,6 +447,9 @@
       scene.environmentIntensity = m.envInt;
       renderer.toneMappingExposure = m.exposure;
       bloom.strength = m.bloom;
+      starMat.opacity = m.stars;
+      cloudMat.color.setHex(m.clouds);
+      rainDrops.visible = m.rain;
       upgradedGlassMats.forEach((gm) => { gm.emissiveIntensity = m.winEmit; });
       accentLightMats.forEach((am) => { am.emissiveIntensity = m.stripEmit; });
       const b = document.getElementById('btn-time');
@@ -1029,6 +1169,21 @@
           camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 14));
           camera.lookAt(pivot);
         }
+      }
+
+      // Animate drifting clouds & monsoon rain!
+      cloudGroup.children.forEach((cl, idx) => {
+        cl.position.x += dt * (1.8 + (idx % 3) * 0.55);
+        if (cl.position.x > 180) cl.position.x = -180;
+      });
+      if (rainDrops.visible) {
+        const rp = rainGeo.attributes.position.array;
+        for (let i = 0; i < rainCount; i++) {
+          rp[i * 3 + 1] -= dt * 52;
+          if (rp[i * 3 + 1] < 0) rp[i * 3 + 1] = 88;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+        rainDrops.position.set(state.pos.x, 0, state.pos.z);
       }
 
       // Animate Rapid Metro train gliding seamlessly across the viaduct!
