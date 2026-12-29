@@ -1,6 +1,6 @@
 # Cyber Hub
 
-**Live Demo:** [https://cyber-hub-6q8.pages.dev](https://cyber-hub-6q8.pages.dev)
+**Live Demo:** [https://thesmartcity.pages.dev](https://thesmartcity.pages.dev)
 
 An open-source interactive 3D explorer of **DLF Cyber Hub & Cyber City, Gurugram** — built with **Blender** and **Three.js**.
 
