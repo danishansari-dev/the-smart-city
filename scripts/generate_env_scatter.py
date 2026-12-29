@@ -321,7 +321,7 @@ def main() -> None:
 
     # 3. Tiered streetlight ribbons (0 = NH-48/motorway/trunk/links, 1 = primary/secondary arterials, 2 = tertiary collectors)
     lamp_caps = {0: MAX_TIER0_LAMPS, 1: MAX_TIER1_LAMPS, 2: MAX_TIER2_LAMPS}
-    lamp_spacings = {0: 26.0, 1: 28.0, 2: 36.0}
+    lamp_spacings = {0: 24.0, 1: 28.0, 2: 36.0}
     lamps_by_tier: dict[int, list[list]] = {0: [], 1: [], 2: []}
     seen_lamp_grid: dict[int, set[tuple[int, int]]] = {0: set(), 1: set(), 2: set()}
 

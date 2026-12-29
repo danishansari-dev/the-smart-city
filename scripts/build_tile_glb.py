@@ -426,15 +426,14 @@ def build_lod(tile_data: dict, lod: int, out_path: Path) -> None:
             cx_b, cy_b, top_z = add_penthouse(bm_r, uv_r, col_r, crown_ring, top_z, roof_col, b["id"])
             penthouses += 1
 
-        # Glowing rooftop LED crown band (~45% of glass_office towers >= 26m) + DGCA red aviation beacons (>= 45m)
+        # Glowing rooftop LED crown band (~45% of glass_office towers >= 26m)
+        # Note: >=45m crimson DGCA beacons are rendered via pulsing additive envScatterRefs.beaconMesh (hidden cleanly in Day!)
         if lod == 1 and "rooftop_accent" in buckets:
             bm_a, uv_a, col_a = buckets["rooftop_accent"]
             hd = hashlib.md5((b["id"] + ":led").encode("utf-8")).digest()
             if mcls == "glass_office" and h_top >= 26.0 and hd[0] < 115:
                 lc = CROWN_LED_PALETTE[hd[1] % len(CROWN_LED_PALETTE)]
                 add_crown_band(bm_a, uv_a, col_a, ext, h_top, (lc[0], lc[1], lc[2], 1.0))
-            if h_top >= 45.0:
-                add_beacon(bm_a, uv_a, col_a, cx_b, cy_b, top_z, (1.0, 0.10, 0.06, 1.0))
 
     # Add zero-Z-fighting urban ground fabric (parks, minor/major roads, flyovers & Rapid Metro viaduct)
     infra = tile_data.get("infra") or {}

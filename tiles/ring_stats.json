@@ -35,8 +35,8 @@
       "default:class_area": 124,
       "osm:levels": 2
     },
-    "tris_lod1": 7725,
-    "bytes_lod1": 185968,
+    "tris_lod1": 7709,
+    "bytes_lod1": 185572,
     "tris_lod2": 4038,
     "bytes_lod2": 98944
   },
@@ -97,8 +97,8 @@
       "google_ob25d:2023": 467,
       "osm:height": 1
     },
-    "tris_lod1": 9805,
-    "bytes_lod1": 224096,
+    "tris_lod1": 9789,
+    "bytes_lod1": 223756,
     "tris_lod2": 5470,
     "bytes_lod2": 134428
   },
@@ -118,8 +118,8 @@
       "default:class_area": 144,
       "osm:levels": 5
     },
-    "tris_lod1": 9018,
-    "bytes_lod1": 214504,
+    "tris_lod1": 8954,
+    "bytes_lod1": 213276,
     "tris_lod2": 4274,
     "bytes_lod2": 107212
   },
@@ -161,8 +161,8 @@
       "osm:levels": 8,
       "osm:height": 1
     },
-    "tris_lod1": 13517,
-    "bytes_lod1": 313264,
+    "tris_lod1": 13381,
+    "bytes_lod1": 310552,
     "tris_lod2": 8054,
     "bytes_lod2": 197244
   },

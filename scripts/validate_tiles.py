@@ -205,6 +205,30 @@ def main() -> int:
                         errors.append(f"foliage_kit.glb: NaN/inf in {fm.get('name')}")
         print(f"  OK assets/foliage_kit.glb: {len(f_raw)/1024:.1f} KB | meshes={len(fmeshes)}")
 
+    # Validate Step 3D curated 3x3 landmark registry when present
+    lm_path = root / "data" / "landmarks_3x3.json"
+    if lm_path.exists():
+        lm_data = json.loads(lm_path.read_text(encoding="utf-8"))
+        lms = lm_data.get("landmarks", [])
+        if not isinstance(lms, list) or len(lms) == 0:
+            errors.append("landmarks_3x3.json: landmarks must be a non-empty list")
+        lm_ids: set[str] = set()
+        for lm in lms:
+            lid = lm.get("id", "<missing>")
+            if lid in lm_ids:
+                errors.append(f"landmarks_3x3.json: duplicate id {lid}")
+            lm_ids.add(lid)
+            for k in ("lat", "lon", "dx", "dz", "height_m"):
+                if not math.isfinite(float(lm.get(k, math.nan))):
+                    errors.append(f"landmarks_3x3.json {lid}: non-finite {k}")
+            if lm.get("hero_echo") and lm.get("show_sign"):
+                errors.append(f"landmarks_3x3.json {lid}: hero_echo must never set show_sign=true")
+            if lm.get("show_sign") and (not lm.get("matched") or not lm.get("in_ring")):
+                errors.append(f"landmarks_3x3.json {lid}: show_sign=true requires matched & in_ring")
+        signed_ct = sum(1 for lm in lms if lm.get("show_sign"))
+        matched_ct = sum(1 for lm in lms if lm.get("matched") and not lm.get("hero_echo"))
+        print(f"  OK data/landmarks_3x3.json: total={len(lms)} | active_matched={matched_ct} | signs={signed_ct}")
+
     # Verify zero generated tiles intersect any exclude_tile restricted zone (India 2021 Geospatial Guidelines)
     rz_path = root / "data" / "restricted_zones.geojson"
     if rz_path.exists():

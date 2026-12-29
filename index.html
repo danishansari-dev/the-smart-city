@@ -124,6 +124,21 @@
     }
     .info-note { font-size: 10.5px; color: #64748b; line-height: 1.35; }
     .info-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .lm-wrap { position: relative; pointer-events: auto; }
+    #lm-menu {
+      display: none; position: absolute; top: 40px; right: 0; z-index: 40;
+      width: 248px; max-height: 310px; overflow-y: auto; padding: 6px;
+      border-radius: 12px; background: rgba(10, 15, 29, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.35); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+    }
+    #lm-menu.open { display: block; }
+    .lm-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      width: 100%; text-align: left; cursor: pointer; border: none; border-radius: 8px;
+      background: transparent; color: #e2e8f0; padding: 7px 9px; font-size: 12px; font-weight: 500;
+    }
+    .lm-item:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
+    .lm-cat { font-size: 10px; color: #94a3b8; white-space: nowrap; }
   </style>
   <script type="importmap">
     {
@@ -157,7 +172,7 @@
     <div class="info-desc" id="info-desc"></div>
     <div class="info-sec" id="info-sec-label">Companies & Highlights</div>
     <div class="info-list" id="info-list"></div>
-    <div class="info-note">Community directory highlights — open a PR on GitHub to keep adding verified offices & shops.</div>
+    <div class="info-note" id="info-note">Community directory highlights — open a PR on GitHub to keep adding verified offices & shops.</div>
     <div class="info-actions">
       <button class="btn primary" id="info-visit">Visit Spot</button>
     </div>
@@ -180,6 +195,10 @@
       <button class="btn" data-tp="road">NH-48 Road</button>
       <button class="btn" data-tp="metro">Rapid Metro</button>
       <button class="btn" data-tp="gateway">Gateway Tower</button>
+      <div class="lm-wrap" id="lm-wrap" style="display:none;">
+        <button class="btn" id="btn-landmarks">Landmarks</button>
+        <div id="lm-menu" role="menu"></div>
+      </div>
     </div>
   </div>
 
@@ -902,10 +921,26 @@
     }
 
     let gisGroundMat = null;
+    const gisGroundHorizonU = { value: new THREE.Color(0x6b3f58) };
     if (ENABLE_GIS) {
       horizonGroup.visible = false;
       gisGroundMat = new THREE.MeshBasicMaterial({ map: makeUrbanApronTex(), color: 0x5c5852, depthWrite: true });
-      const gisApron = new THREE.Mesh(new THREE.CircleGeometry(3100, 40), gisGroundMat);
+      gisGroundMat.customProgramCacheKey = () => 'tsc-gis-apron-fade-v1';
+      gisGroundMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uHorizonColor = gisGroundHorizonU;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vApronWorldPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvApronWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uHorizonColor;\nvarying vec3 vApronWorldPos;')
+          .replace(
+            '#include <dithering_fragment>',
+            `float apronR = length(vApronWorldPos.xz);
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonColor, smoothstep(1450.0, 2950.0, apronR));
+             #include <dithering_fragment>`
+          );
+      };
+      const gisApron = new THREE.Mesh(new THREE.CircleGeometry(3100, 48), gisGroundMat);
       gisApron.rotation.x = -Math.PI / 2;
       gisApron.position.y = -0.25;
       gisApron.receiveShadow = false;
@@ -933,6 +968,7 @@
       if (gisGroundMat) {
         const apronTint = { sunset: 0x4f434a, morning: 0x7b756b, day: 0x878379, night: 0x1f2634, neon: 0x261a38, emerald: 0x162b22, rain: 0x262e38 };
         gisGroundMat.color.setHex(apronTint[key] ?? m.hemiGround);
+        gisGroundHorizonU.value.setHex(m.fog);
       }
       if (gisMatBundle) {
         const roadRough = m.rain ? 0.32 : 0.88;
@@ -970,6 +1006,10 @@
         if (envScatterRefs.beaconMesh) {
           envScatterRefs.beaconMesh.visible = key !== 'day';
         }
+        if (envScatterRefs.signPanelMat) {
+          const signEmit = { day: 0.08, morning: 0.28, sunset: 1.05, rain: 1.20, night: 1.55, emerald: 1.65, cyberpunk: 1.75 }[key] ?? 1.05;
+          envScatterRefs.signPanelMat.emissiveIntensity = signEmit;
+        }
       }
       hemiLight.color.setHex(m.hemiSky);
       hemiLight.groundColor.setHex(m.hemiGround);
@@ -984,6 +1024,7 @@
       dustMat.color.setHex(m.dust);
       dustMat.opacity = m.dustOp;
       paintSkyDisc(m.disc);
+      skyDisc.visible = !m.rain;
       cloudMat.color.setHex(m.clouds);
       rainDrops.visible = m.rain;
       upgradedGlassMats.forEach((gm) => {
@@ -2140,7 +2181,11 @@
     }
 
     const infoCard = document.getElementById('info-card');
+    const infoVisitBtn = document.getElementById('info-visit');
+    const infoNoteEl = document.getElementById('info-note');
+    const gisLandmarkProxies = [];
     let activeVisitTarget = null;
+    let activeFlyTarget = null;
     function openInfoCard(info) {
       if (!info) return;
       document.getElementById('info-title').textContent = info.title;
@@ -2153,12 +2198,30 @@
       document.getElementById('info-list').replaceChildren(...info.tenants.map((t) => {
         const s = document.createElement('span'); s.className = 'tenant-tag'; s.textContent = t; return s;
       }));
-      activeVisitTarget = info.visit;
+      infoNoteEl.textContent = info.note || 'Community directory highlights — open a PR on GitHub to keep adding verified offices & shops.';
+      activeVisitTarget = info.visit || null;
+      activeFlyTarget = info.fly || null;
+      infoVisitBtn.textContent = activeFlyTarget ? 'Fly Over' : 'Visit Spot';
       infoCard.classList.add('open');
     }
+    function flyToLandmark(fly) {
+      if (!fly) return;
+      if (!state.planeMode) togglePlaneMode();
+      state.pos.set(fly.camPos.x, Math.max(22, fly.camPos.y), fly.camPos.z);
+      const vx = fly.lookAt.x - state.pos.x;
+      const vz = fly.lookAt.z - state.pos.z;
+      const vy = fly.lookAt.y - state.pos.y;
+      state.yaw = Math.atan2(-vx, -vz);
+      state.charYaw = state.yaw;
+      state.pitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), -0.55, 0.35);
+      state.planeThrottle = 0;
+      state.velY = 0;
+      snapCamNextFrame = true;
+    }
     document.getElementById('info-close').addEventListener('click', (e) => { infoCard.classList.remove('open'); e.currentTarget.blur(); });
-    document.getElementById('info-visit').addEventListener('click', (e) => {
+    infoVisitBtn.addEventListener('click', (e) => {
       e.currentTarget.blur();
+      if (activeFlyTarget) { flyToLandmark(activeFlyTarget); return; }
       if (!activeVisitTarget) return;
       if (state.planeMode) togglePlaneMode();
       state.pos.set(...activeVisitTarget.pos);
@@ -2169,22 +2232,37 @@
       snapCamNextFrame = true;
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') infoCard.classList.remove('open');
+      if (e.code === 'Escape') {
+        infoCard.classList.remove('open');
+        const lmMenu = document.getElementById('lm-menu');
+        if (lmMenu) lmMenu.classList.remove('open');
+      }
     });
 
     renderer.domElement.addEventListener('mousedown', (e) => {
       dragging = true; downX = e.clientX; downY = e.clientY; lastX = e.clientX; lastY = e.clientY;
     });
+    const lmHitTmp = new THREE.Vector3();
     window.addEventListener('mouseup', (e) => {
       if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && document.pointerLockElement !== renderer.domElement) {
         pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
         pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
         raycaster.setFromCamera(pointerNDC, camera);
+        let bestDist = Infinity;
+        let bestInfo = null;
         const hits = raycaster.intersectObjects(clickableMeshes, false);
         for (const h of hits) {
           const info = resolveBuildingInfo(h.object.name);
-          if (info) { openInfoCard(info); break; }
+          if (info) { bestDist = h.distance; bestInfo = info; break; }
         }
+        // Zero-overhead Box3 proxy picking across 3x3 ring landmarks
+        for (const px of gisLandmarkProxies) {
+          if (raycaster.ray.intersectBox(px.worldBox, lmHitTmp)) {
+            const d = camera.position.distanceTo(lmHitTmp);
+            if (d < bestDist) { bestDist = d; bestInfo = px.info; }
+          }
+        }
+        if (bestInfo) openInfoCard(bestInfo);
       }
       dragging = false;
     });
@@ -2407,10 +2485,85 @@
       poolMesh: null,
       beaconMesh: null,
       beaconMat: null,
+      signPanelMat: null,
       beacons: [],
       beaconDummy: new THREE.Object3D(),
       beaconCol: new THREE.Color(),
     };
+
+    function buildLandmarkSignAtlas(signedLandmarks) {
+      const c = document.createElement('canvas');
+      c.width = 2048; c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#181b20';
+      ctx.fillRect(0, 0, c.width, c.height);
+      const cw = 512, ch = 256;
+      signedLandmarks.slice(0, 16).forEach((lm, idx) => {
+        const col = idx % 4, row = Math.floor(idx / 4);
+        const x0 = col * cw, y0 = row * ch;
+        const isMetro = lm.category === 'transit_station';
+        ctx.fillStyle = isMetro ? '#112236' : '#181b20';
+        ctx.fillRect(x0 + 4, y0 + 4, cw - 8, ch - 8);
+        ctx.fillStyle = lm.accent_hex || '#f0d08a';
+        ctx.fillRect(x0 + 4, y0 + ch - 18, cw - 8, 12);
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x0 + 8, y0 + 8, cw - 16, ch - 16);
+
+        ctx.textBaseline = 'middle';
+        if (isMetro) {
+          // Simple geometric MIT-clean M badge drawn with Canvas primitives
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.roundRect(x0 + 26, y0 + 68, 92, 92, 16);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 56px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('M', x0 + 72, y0 + 116);
+          ctx.textAlign = 'left';
+          ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+          ctx.fillText(lm.sign_text, x0 + 136, y0 + 100, cw - 160);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+          ctx.fillText(lm.sign_subtext || 'RAPID METRO', x0 + 138, y0 + 146, cw - 160);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = lm.category === 'hospitality' ? '#f0d08a' : '#f4efe4';
+          ctx.font = '800 46px system-ui, -apple-system, sans-serif';
+          ctx.fillText(lm.sign_text, x0 + cw / 2, y0 + 106, cw - 52);
+          ctx.fillStyle = lm.accent_hex || '#cbd5e1';
+          ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+          ctx.fillText(lm.sign_subtext || 'GURUGRAM', x0 + cw / 2, y0 + 158, cw - 52);
+        }
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
+      tex.flipY = false;
+      return tex;
+    }
+
+    function appendBoxToArrays(posArr, normArr, uvArr, idxArr, mat4, w, h, d, uvRect) {
+      const box = new THREE.BoxGeometry(w, h, d);
+      box.applyMatrix4(mat4);
+      const base = posArr.length / 3;
+      const bp = box.attributes.position.array;
+      const bn = box.attributes.normal.array;
+      const bu = box.attributes.uv.array;
+      for (let i = 0; i < bp.length; i++) posArr.push(bp[i]);
+      for (let i = 0; i < bn.length; i++) normArr.push(bn[i]);
+      for (let i = 0; i < bu.length; i += 2) {
+        if (uvRect) {
+          uvArr.push(uvRect.u0 + bu[i] * (uvRect.u1 - uvRect.u0), uvRect.v0 + (1 - bu[i + 1]) * (uvRect.v1 - uvRect.v0));
+        } else {
+          uvArr.push(bu[i], bu[i + 1]);
+        }
+      }
+      const bi = box.index.array;
+      for (let i = 0; i < bi.length; i++) idxArr.push(base + bi[i]);
+      box.dispose();
+    }
 
     function makeRadialGlowTex(innerHex, midHex, edgeRgba = 'rgba(255,140,40,0.16)') {
       const c = document.createElement('canvas');
@@ -2883,8 +3036,8 @@
                     const py = isElev ? 6.62 : 0.24;
                     dummy.position.set(dx, py, dz);
                     dummy.rotation.set(0, rotY, 0);
-                    // Elongated golden asphalt light pools overlap smoothly into highway ribbons
-                    dummy.scale.set(tier === 0 ? 16 : 14, 1, tier === 0 ? 22 : 18);
+                    // Elongated golden asphalt light pools overlap smoothly into continuous highway ribbons
+                    dummy.scale.set(tier === 0 ? 15 : 14, 1, tier === 0 ? 28 : 19);
                     dummy.updateMatrix();
                     imPools.setMatrixAt(i, dummy.matrix);
                     tmpCol.setHex(tier === 0 ? 0xffaa36 : 0xffd285);
@@ -2942,6 +3095,157 @@
               console.info(`[GIS] Env scatter ready: trees=${trees.length} lamps=${lamps.length} beacons=${beacons.length}`);
             } catch (err) {
               console.warn('[GIS] Env scatter load skipped:', err);
+            }
+          })();
+
+          // Step 3D: Curated 3x3 Gurugram landmarks — MIT-clean text-only signage (+2 calls) & zero-overhead Box3 picking!
+          (async () => {
+            try {
+              const lmJson = await fetch('data/landmarks_3x3.json').then((r) => r.json());
+              gisRoot.updateMatrixWorld(true);
+              const catLabels = {
+                office_tower: 'Office Tower', civic_tower: 'Civic Tower', retail_mall: 'Retail Mall',
+                hospitality: 'Hospitality', transit_station: 'Rapid Metro Station', flyover: 'Elevated Interchange',
+              };
+              const activeLms = (lmJson.landmarks || []).filter((l) => l.matched && l.in_ring && !l.hero_echo);
+              const signedLms = activeLms.filter((l) => l.show_sign && l.sign_width_m > 0);
+              const curKey = timeOrder[timeIdx];
+              const initSignEmit = { day: 0.08, morning: 0.28, sunset: 1.05, rain: 1.20, night: 1.55, emerald: 1.65, cyberpunk: 1.75 }[curKey] ?? 1.05;
+
+              if (signedLms.length > 0) {
+                const atlasTex = buildLandmarkSignAtlas(signedLms);
+                const pPos = [], pNorm = [], pUv = [], pIdx = [];
+                const fPos = [], fNorm = [], fUv = [], fIdx = [];
+                const m4 = new THREE.Matrix4();
+                const q = new THREE.Quaternion();
+                const yAxis = new THREE.Vector3(0, 1, 0);
+                const posV = new THREE.Vector3();
+                const scV = new THREE.Vector3(1, 1, 1);
+
+                signedLms.forEach((lm, idx) => {
+                  const col = idx % 4, row = Math.floor(idx / 4);
+                  const uvRect = { u0: (col + 0.01) / 4, v0: (row + 0.02) / 4, u1: (col + 0.99) / 4, v1: (row + 0.98) / 4 };
+                  const yawR = THREE.MathUtils.degToRad(lm.sign_yaw_deg || 0);
+                  q.setFromAxisAngle(yAxis, yawR);
+                  const w = lm.sign_width_m, h = lm.sign_height_m;
+                  const isMetro = lm.category === 'transit_station';
+                  const baseY = isMetro ? 9.75 : lm.height_m;
+                  const mountY = baseY + (isMetro ? 1.85 : (h * 0.5 + 1.8));
+                  const strutH = Math.max(0.8, mountY - h * 0.5 - baseY + 0.8);
+                  const strutY = baseY + strutH * 0.5 - 0.4;
+                  const fwdOff = isMetro ? 7.2 : 0.35;
+                  const sx = lm.dx + Math.sin(yawR) * fwdOff;
+                  const sz = lm.dz + Math.cos(yawR) * fwdOff;
+
+                  // Double-sided signboard box (+1 draw call for all 12 signs!)
+                  posV.set(sx, mountY, sz);
+                  m4.compose(posV, q, scV);
+                  appendBoxToArrays(pPos, pNorm, pUv, pIdx, m4, w, h, 0.22, uvRect);
+
+                  // slim bezel frame + 2 vertical standoff struts anchoring cleanly to roof/viaduct (+1 draw call total!)
+                  appendBoxToArrays(fPos, fNorm, fUv, fIdx, m4, w + 0.5, h + 0.45, 0.14, null);
+                  [-w * 0.32, w * 0.32].forEach((ox) => {
+                    const stx = sx + Math.cos(yawR) * ox;
+                    const stz = sz - Math.sin(yawR) * ox;
+                    posV.set(stx, strutY, stz);
+                    m4.compose(posV, q, scV);
+                    appendBoxToArrays(fPos, fNorm, fUv, fIdx, m4, 0.38, strutH, 0.38, null);
+                  });
+                });
+
+                const panelGeo = new THREE.BufferGeometry();
+                panelGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+                panelGeo.setAttribute('normal', new THREE.Float32BufferAttribute(pNorm, 3));
+                panelGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pUv, 2));
+                panelGeo.setIndex(pIdx);
+                const panelMat = new THREE.MeshStandardMaterial({
+                  name: 'mat_landmark_signs',
+                  map: atlasTex,
+                  emissiveMap: atlasTex,
+                  emissive: new THREE.Color(0xffffff),
+                  emissiveIntensity: initSignEmit,
+                  roughness: 0.36,
+                  metalness: 0.20,
+                });
+                envScatterRefs.signPanelMat = panelMat;
+                const panelsMesh = new THREE.Mesh(panelGeo, panelMat);
+                panelsMesh.name = 'GIS_LandmarkSignPanels';
+                panelsMesh.frustumCulled = false;
+                gisRoot.add(panelsMesh);
+
+                const frameGeo = new THREE.BufferGeometry();
+                frameGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+                frameGeo.setAttribute('normal', new THREE.Float32BufferAttribute(fNorm, 3));
+                frameGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fUv, 2));
+                frameGeo.setIndex(fIdx);
+                const frameMat = new THREE.MeshStandardMaterial({
+                  name: 'mat_landmark_frames',
+                  color: 0x23272e,
+                  roughness: 0.65,
+                  metalness: 0.72,
+                });
+                const framesMesh = new THREE.Mesh(frameGeo, frameMat);
+                framesMesh.name = 'GIS_LandmarkSignFrames';
+                framesMesh.frustumCulled = false;
+                gisRoot.add(framesMesh);
+              }
+
+              // Build zero-draw-call world Box3 picking proxies + Landmarks quick-jump menu
+              const lmMenu = document.getElementById('lm-menu');
+              const lmWrap = document.getElementById('lm-wrap');
+              const lmBtn = document.getElementById('btn-landmarks');
+              if (lmMenu) lmMenu.innerHTML = '';
+              activeLms.forEach((lm) => {
+                const [fx, fz] = lm.footprint_size_xz || [28, 28];
+                const pad = (lm.category === 'transit_station' || lm.category === 'flyover') ? 14 : 6;
+                const localMin = new THREE.Vector3(lm.dx - fx * 0.5 - pad, 0, lm.dz - fz * 0.5 - pad);
+                const localMax = new THREE.Vector3(lm.dx + fx * 0.5 + pad, Math.max(18, lm.height_m + 10), lm.dz + fz * 0.5 + pad);
+                const worldBox = new THREE.Box3(localMin, localMax).applyMatrix4(gisRoot.matrixWorld);
+                const lookLocal = new THREE.Vector3(lm.dx, Math.max(8, lm.height_m * 0.58), lm.dz).applyMatrix4(gisRoot.matrixWorld);
+                const [ox, oy, oz] = lm.fly_offset_m || [140, 72, 140];
+                const camLocal = new THREE.Vector3(lm.dx + ox, oy, lm.dz + oz).applyMatrix4(gisRoot.matrixWorld);
+                const info = {
+                  title: lm.name,
+                  sub: `${catLabels[lm.category] || 'Landmark'} · ${lm.tile_id}`,
+                  meta: [
+                    `${lm.height_m.toFixed(1)} m (${lm.height_source})`,
+                    ...(lm.area_m2 > 0 ? [`${Math.round(lm.area_m2).toLocaleString()} m²`] : []),
+                    `${lm.lat.toFixed(4)}°N, ${lm.lon.toFixed(4)}°E`,
+                  ],
+                  desc: lm.context_note || 'Verified real-world Gurugram landmark inside the 3×3 multi-tile ring.',
+                  secLabel: 'Source & Coordinates',
+                  tenants: [lm.tile_id, lm.height_source, lm.show_sign ? 'Text-Only Architectural Sign' : 'Map Marker', `${lm.lat.toFixed(5)}, ${lm.lon.toFixed(5)}`],
+                  note: lmJson.attribution || 'ODbL 1.0: OpenStreetMap · Overture Maps · Google Open Buildings 2.5D (2023)',
+                  fly: { camPos: camLocal, lookAt: lookLocal },
+                };
+                gisLandmarkProxies.push({ id: lm.id, worldBox, info });
+                if (lmMenu) {
+                  const rowBtn = document.createElement('button');
+                  rowBtn.className = 'lm-item';
+                  rowBtn.innerHTML = `<span>${lm.name}</span><span class="lm-cat">${lm.height_m > 0 ? Math.round(lm.height_m) + 'm' : ''}</span>`;
+                  rowBtn.addEventListener('click', () => {
+                    lmMenu.classList.remove('open');
+                    openInfoCard(info);
+                    flyToLandmark(info.fly);
+                  });
+                  lmMenu.appendChild(rowBtn);
+                }
+              });
+              if (lmWrap && lmBtn && activeLms.length > 0) {
+                lmBtn.textContent = `Landmarks (${activeLms.length})`;
+                lmWrap.style.display = 'block';
+                lmBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  lmMenu.classList.toggle('open');
+                  e.currentTarget.blur();
+                });
+                document.addEventListener('click', (e) => {
+                  if (!lmWrap.contains(e.target)) lmMenu.classList.remove('open');
+                });
+              }
+              console.info(`[GIS] Landmarks ready: active=${activeLms.length} signs=${signedLms.length}`);
+            } catch (err) {
+              console.warn('[GIS] Landmarks load skipped:', err);
             }
           })();
         } catch (err) {
