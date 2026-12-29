@@ -29,7 +29,7 @@
 
     /* Minimal HUD */
     .hud-top {
-      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
+      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 45;
       display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none;
     }
     .left-stack { display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
@@ -124,9 +124,9 @@
     }
     .info-note { font-size: 10.5px; color: #64748b; line-height: 1.35; }
     .info-actions { display: flex; gap: 8px; margin-top: 12px; }
-    .lm-wrap { position: relative; pointer-events: auto; }
+    .lm-wrap { position: relative; pointer-events: auto; z-index: 45; }
     #lm-menu {
-      display: none; position: absolute; top: 40px; right: 0; z-index: 40;
+      display: none; position: absolute; top: 40px; right: 0; z-index: 50;
       width: 248px; max-height: 310px; overflow-y: auto; padding: 6px;
       border-radius: 12px; background: rgba(10, 15, 29, 0.96);
       border: 1px solid rgba(56, 189, 248, 0.35); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
@@ -139,6 +139,10 @@
     }
     .lm-item:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
     .lm-cat { font-size: 10px; color: #94a3b8; white-space: nowrap; }
+    @media (max-width: 1020px) {
+      #gis-attribution { bottom: 112px !important; right: 12px !important; font-size: 9.5px !important; }
+      #debug-hud { bottom: 136px !important; }
+    }
   </style>
   <script type="importmap">
     {
@@ -208,7 +212,7 @@
       <button class="btn" id="btn-help-toggle" title="Toggle Controls Hint" style="padding:7px 10px;">×</button>
     </div>
     <div class="right-actions">
-      <button class="btn" id="btn-gis" title="Toggle 9 km² Gurugram GIS City">Explore 9 km²</button>
+      <button class="btn" id="btn-gis" title="Toggle 12 km² Gurugram GIS City">Explore 12 km²</button>
       <button class="btn" id="btn-music" title="Toggle Ambient Music">🔇 Music</button>
       <button class="btn" id="btn-plane">✈ Plane Mode</button>
       <button class="btn" id="btn-time">Sunset</button>
@@ -2365,9 +2369,9 @@
     let metroOffset = 0;
 
     function resolveCollisions(nx, nz, py = 0.25, pad = 0.0, isPlane = false) {
-      const boundX = isPlane ? (ENABLE_GIS ? 1800 : 145) : 125;
-      const boundZMin = isPlane ? (ENABLE_GIS ? -1800 : -125) : -98;
-      const boundZMax = isPlane ? (ENABLE_GIS ? 1800 : 110) : 70;
+      const boundX = isPlane ? (ENABLE_GIS ? 2200 : 145) : 125;
+      const boundZMin = isPlane ? (ENABLE_GIS ? -2200 : -125) : -98;
+      const boundZMax = isPlane ? (ENABLE_GIS ? 2400 : 110) : 70;
       let x = THREE.MathUtils.clamp(nx, -boundX, boundX);
       let z = THREE.MathUtils.clamp(nz, boundZMin, boundZMax);
       for (const c of colliders) {

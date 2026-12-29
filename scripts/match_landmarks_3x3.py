@@ -273,11 +273,11 @@ CANDIDATES = [
         "match_type": "metro_snap",
         "seed_ll": (28.487534, 77.092947),
         "max_dist_m": 180.0,
-        "show_sign": False,
+        "show_sign": True,
         "hero_echo": False,
         "accent_hex": "#38bdf8",
         "sign_size": [14.5, 2.4],
-        "context_note": "Boundary check south of N=3153000 ring limit",
+        "context_note": "Rapid Metro Line 1 loop station · DLF Phase 2 / MG Road link",
     },
     # Hero echoes — kept in registry for honest deduplication, NEVER double-signed!
     {
@@ -335,18 +335,29 @@ CANDIDATES = [
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--infra-cache", default=None, help="Optional OSM infra JSON path")
+    args = ap.parse_args()
+    infra_path = (ROOT / args.infra_cache) if args.infra_cache else INFRA_CACHE
+
     to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
     to_ll = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
     origin = json.loads(WORLD_ORIGIN.read_text(encoding="utf-8"))
     e0 = float(origin["primary_anchor"]["easting"])
     n0 = float(origin["primary_anchor"]["northing"])
 
+    # Compute active ring bounds dynamically from enriched tiles so corridor expansions work cleanly
+    es_b, ns_b = [], []
     # Load all enriched buildings with UTM centroids and footprints
     buildings = []
     for fp in sorted(ENRICHED_DIR.glob("*.enriched.json")):
         d = json.loads(fp.read_text(encoding="utf-8"))
         tid = d["tile_id"]
         et, nt = float(d["tile_origin_utm"][0]), float(d["tile_origin_utm"][1])
+        ts = float(d.get("tile_size_m", 1000.0))
+        es_b.extend([et, et + ts])
+        ns_b.extend([nt, nt + ts])
         for b in d.get("buildings", []):
             ext = b.get("exterior_xy") or []
             if len(ext) < 3:
@@ -376,7 +387,8 @@ def main() -> None:
             })
 
     # Load major roads, flyovers, and metro viaduct polylines from OSM cache
-    infra_raw = json.loads(INFRA_CACHE.read_text(encoding="utf-8"))
+    ring_bounds = (min(es_b), min(ns_b), max(es_b), max(ns_b)) if es_b else RING_BOUNDS_UTM
+    infra_raw = json.loads(infra_path.read_text(encoding="utf-8"))
     major_lines: list[LineString] = []
     flyover_lines: list[LineString] = []
     metro_lines: list[LineString] = []
@@ -415,7 +427,7 @@ def main() -> None:
         return round(math.degrees(math.atan2(best_vec[0], best_vec[1])), 1)
 
     def in_ring_utm(e: float, n: float) -> bool:
-        return RING_BOUNDS_UTM[0] <= e <= RING_BOUNDS_UTM[2] and RING_BOUNDS_UTM[1] <= n <= RING_BOUNDS_UTM[3]
+        return ring_bounds[0] <= e <= ring_bounds[2] and ring_bounds[1] <= n <= ring_bounds[3]
 
     def tile_id_for(e: float, n: float) -> str:
         return f"E{int(math.floor(e / 1000.0))}_N{int(math.floor(n / 1000.0))}"
@@ -545,7 +557,9 @@ def main() -> None:
                 rec["area_m2"] = 392.0
                 rec["sign_yaw_deg"] = road_facing_yaw_deg(best_p.x, best_p.y)
                 rec["show_sign"] = bool(c["show_sign"])
-                rec["fly_offset_m"] = [95.0, 48.0, 95.0]
+                # Approach perpendicular to the station signboard so 'M <STATION>' always faces the player!
+                yr = math.radians(rec["sign_yaw_deg"])
+                rec["fly_offset_m"] = [round(math.sin(yr) * 78.0, 1), 36.0, round(math.cos(yr) * 78.0, 1)]
                 rec["match_note"] = f"metro_viaduct_snap={best_d:.1f}m"
 
         elif mt == "flyover_snap":
