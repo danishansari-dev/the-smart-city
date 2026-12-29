@@ -258,63 +258,153 @@
     const TIME_MODES = {
       sunset: {
         label: 'Sunset',
-        top: 0x224a88, mid: 0x62739e, horizon: 0xf4a26e,
-        fog: 0x5c5b74, fogDensity: 0.0018,
-        hemiSky: 0xbad0ff, hemiGround: 0x54453c, hemiInt: 1.05,
-        sunCol: 0xffcfa0, sunInt: 1.75, fillInt: 0.65,
-        envInt: 0.82, exposure: 1.04, bloom: 0.18, winEmit: 1.25, stripEmit: 1.55,
-        stars: 0.25, clouds: 0xffdfc4, rain: false,
+        top: 0x160f30, mid: 0x7b3e60, horizon: 0xf4a26e,
+        fog: 0x6b3f58, fogDensity: 0.0017,
+        hemiSky: 0xd99e8f, hemiGround: 0x452b2d, hemiInt: 1.05,
+        sunCol: 0xffb976, sunInt: 1.85, fillInt: 0.65,
+        envInt: 0.85, exposure: 1.05, bloom: 0.22,
+        winEmit: 1.30, winTint: 0xffdfa8, stripEmit: 1.75,
+        stars: 0.25, dust: 0xffc88a, dustOp: 0.55,
+        clouds: 0xf6b99c, rain: false,
+        disc: { colA: '#fff4d6', colB: '#ff7e47', y: 34, size: 78, striped: false },
       },
       morning: {
         label: 'Morning',
-        top: 0x3b82f6, mid: 0x8cc5f8, horizon: 0xffe4c4,
-        fog: 0xd4e2f0, fogDensity: 0.0013,
-        hemiSky: 0xfff5e6, hemiGround: 0x7a6c5d, hemiInt: 1.40,
-        sunCol: 0xffe6bd, sunInt: 2.25, fillInt: 0.80,
-        envInt: 1.10, exposure: 1.06, bloom: 0.08, stripEmit: 0.95, winEmit: 0.35,
-        stars: 0.0, clouds: 0xffffff, rain: false,
+        top: 0x2b6fd6, mid: 0x8cc5f8, horizon: 0xffe6c7,
+        fog: 0xd4e2f0, fogDensity: 0.0012,
+        hemiSky: 0xfff5e6, hemiGround: 0x7a6c5d, hemiInt: 1.42,
+        sunCol: 0xffe6bd, sunInt: 2.25, fillInt: 0.82,
+        envInt: 1.12, exposure: 1.06, bloom: 0.08,
+        winEmit: 0.35, winTint: 0xfff6e0, stripEmit: 0.95,
+        stars: 0.0, dust: 0xffffff, dustOp: 0.15,
+        clouds: 0xffffff, rain: false,
+        disc: { colA: '#ffffff', colB: '#fde68a', y: 68, size: 54, striped: false },
       },
       day: {
         label: 'Day',
-        top: 0x2563eb, mid: 0x7dd3fc, horizon: 0xe0f2fe,
+        top: 0x1d4ed8, mid: 0x7dd3fc, horizon: 0xe0f2fe,
         fog: 0xc2daf2, fogDensity: 0.0011,
         hemiSky: 0xffffff, hemiGround: 0x8c7f70, hemiInt: 1.50,
         sunCol: 0xffffff, sunInt: 2.45, fillInt: 0.85,
-        envInt: 1.25, exposure: 1.08, bloom: 0.05, stripEmit: 0.75, winEmit: 0.18,
-        stars: 0.0, clouds: 0xffffff, rain: false,
+        envInt: 1.25, exposure: 1.08, bloom: 0.05,
+        winEmit: 0.16, winTint: 0xffffff, stripEmit: 0.72,
+        stars: 0.0, dust: 0xffffff, dustOp: 0.0,
+        clouds: 0xffffff, rain: false,
+        disc: { colA: '#ffffff', colB: '#fef9c3', y: 120, size: 46, striped: false },
       },
       night: {
         label: 'Night',
-        top: 0x050916, mid: 0x121933, horizon: 0x3c2535,
-        fog: 0x11162a, fogDensity: 0.0022,
-        hemiSky: 0x6b8cff, hemiGround: 0x2b221c, hemiInt: 0.78,
-        sunCol: 0x9ab8ff, sunInt: 0.65, fillInt: 0.45,
-        envInt: 0.42, exposure: 1.04, bloom: 0.24, stripEmit: 1.85, winEmit: 1.75,
-        stars: 0.95, clouds: 0x243154, rain: false,
+        top: 0x050916, mid: 0x121d38, horizon: 0x263864,
+        fog: 0x111a33, fogDensity: 0.0020,
+        hemiSky: 0x6b8cff, hemiGround: 0x252a38, hemiInt: 0.92,
+        sunCol: 0xcad8ff, sunInt: 0.78, fillInt: 0.50,
+        envInt: 0.52, exposure: 1.08, bloom: 0.26,
+        winEmit: 1.85, winTint: 0xdcecff, stripEmit: 2.0,
+        stars: 1.0, dust: 0x93c5fd, dustOp: 0.4,
+        clouds: 0x1e2c4a, rain: false,
+        disc: { colA: '#f8fafc', colB: '#cbd5e1', y: 92, size: 42, striped: false },
       },
       cyberpunk: {
         label: 'Neon',
-        top: 0x0b0222, mid: 0x2e0b4c, horizon: 0xff2a85,
-        fog: 0x2a0f44, fogDensity: 0.0024,
-        hemiSky: 0x00f0ff, hemiGround: 0xff2a85, hemiInt: 0.95,
-        sunCol: 0xff4da6, sunInt: 1.15, fillInt: 0.85,
-        envInt: 0.72, exposure: 1.06, bloom: 0.30, stripEmit: 2.4, winEmit: 1.9,
-        stars: 1.0, clouds: 0x6b21a8, rain: false,
+        top: 0x09011f, mid: 0x2e0b4c, horizon: 0xff2a85,
+        fog: 0x2a0f44, fogDensity: 0.0022,
+        hemiSky: 0x00f0ff, hemiGround: 0xff2a85, hemiInt: 1.05,
+        sunCol: 0xff4da6, sunInt: 1.25, fillInt: 0.92,
+        envInt: 0.78, exposure: 1.08, bloom: 0.32,
+        winEmit: 2.0, winTint: 0xffc8ff, stripEmit: 2.6,
+        stars: 1.0, dust: 0x22d3ee, dustOp: 0.75,
+        clouds: 0x5b21b6, rain: false,
+        disc: { colA: '#fde047', colB: '#ff1e8a', y: 38, size: 118, striped: true },
+      },
+      emerald: {
+        label: 'Emerald',
+        top: 0x02120a, mid: 0x0a3822, horizon: 0x16a34a,
+        fog: 0x0a2e1c, fogDensity: 0.0021,
+        hemiSky: 0x4ade80, hemiGround: 0x0f291c, hemiInt: 0.95,
+        sunCol: 0x86efac, sunInt: 1.05, fillInt: 0.65,
+        envInt: 0.65, exposure: 1.08, bloom: 0.25,
+        winEmit: 1.75, winTint: 0x86efac, stripEmit: 2.1,
+        stars: 0.85, dust: 0x4ade80, dustOp: 0.65,
+        clouds: 0x14532d, rain: false,
+        disc: { colA: '#dcfce7', colB: '#22c55e', y: 84, size: 48, striped: false },
       },
       rain: {
         label: 'Monsoon',
         top: 0x0f172a, mid: 0x334155, horizon: 0x64748b,
-        fog: 0x323f54, fogDensity: 0.0036,
-        hemiSky: 0x94a3b8, hemiGround: 0x1e293b, hemiInt: 0.90,
-        sunCol: 0xcbd5e1, sunInt: 0.75, fillInt: 0.55,
-        envInt: 0.85, exposure: 1.02, bloom: 0.20, stripEmit: 1.9, winEmit: 1.55,
-        stars: 0.0, clouds: 0x475569, rain: true,
+        fog: 0x323f54, fogDensity: 0.0034,
+        hemiSky: 0x94a3b8, hemiGround: 0x1e293b, hemiInt: 0.92,
+        sunCol: 0xcbd5e1, sunInt: 0.75, fillInt: 0.58,
+        envInt: 0.85, exposure: 1.04, bloom: 0.22,
+        winEmit: 1.65, winTint: 0xfff0cc, stripEmit: 2.0,
+        stars: 0.0, dust: 0x7dd3fc, dustOp: 0.2,
+        clouds: 0x475569, rain: true,
+        disc: { colA: '#e2e8f0', colB: '#64748b', y: 66, size: 52, striped: false },
       },
     };
-    const timeOrder = ['sunset', 'morning', 'day', 'night', 'cyberpunk', 'rain'];
+    const timeOrder = ['sunset', 'morning', 'day', 'night', 'cyberpunk', 'emerald', 'rain'];
     let timeIdx = 0;
     const upgradedGlassMats = [];
     const accentLightMats = [];
+
+    // Procedural Celestial Disc (crisp moon / glowing sun / striped synthwave disc!)
+    const discCanvas = document.createElement('canvas');
+    discCanvas.width = 256; discCanvas.height = 256;
+    const discCtx = discCanvas.getContext('2d');
+    const discTex = new THREE.CanvasTexture(discCanvas);
+    discTex.colorSpace = THREE.SRGBColorSpace;
+    const discMat = new THREE.SpriteMaterial({ map: discTex, transparent: true, fog: false, depthWrite: false });
+    const skyDisc = new THREE.Sprite(discMat);
+    skyDisc.position.set(-45, 34, -270);
+    skyDisc.scale.set(78, 78, 1);
+    scene.add(skyDisc);
+
+    function paintSkyDisc(cfg) {
+      discCtx.clearRect(0, 0, 256, 256);
+      const grad = discCtx.createLinearGradient(0, 18, 0, 238);
+      grad.addColorStop(0, cfg.colA);
+      grad.addColorStop(1, cfg.colB);
+      discCtx.save();
+      discCtx.beginPath();
+      discCtx.arc(128, 128, 110, 0, Math.PI * 2);
+      discCtx.closePath();
+      discCtx.clip();
+      discCtx.fillStyle = grad;
+      discCtx.fillRect(0, 0, 256, 256);
+      if (cfg.striped) {
+        discCtx.globalCompositeOperation = 'destination-out';
+        for (let y = 132; y < 245; y += 16) {
+          discCtx.fillRect(0, y, 256, 4 + ((y - 132) / 110) * 6);
+        }
+      }
+      discCtx.restore();
+      discTex.needsUpdate = true;
+      skyDisc.position.y = cfg.y;
+      skyDisc.scale.set(cfg.size, cfg.size, 1);
+    }
+    paintSkyDisc(TIME_MODES.sunset.disc);
+
+    // Floating Atmospheric Dust / Firefly particles per theme
+    const dustCount = 260;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 200;
+      dustPos[i * 3 + 1] = 3 + Math.random() * 105;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 180;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustMat = new THREE.PointsMaterial({ color: 0xffc88a, size: 1.15, transparent: true, opacity: 0.55, depthWrite: false });
+    const skyDust = new THREE.Points(dustGeo, dustMat);
+    scene.add(skyDust);
+
+    // Shooting star meteor streak (Night / Neon / Emerald)
+    const meteorGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(18, 6, -4),
+    ]);
+    const meteorMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.0 });
+    const meteor = new THREE.Line(meteorGeo, meteorMat);
+    scene.add(meteor);
+    let meteorTimer = 2.0, meteorLife = 0.0;
 
     // Atmospheric Starfield + Drifting Soft Clouds + Monsoon Rain streaks!
     const starGeo = new THREE.BufferGeometry();
@@ -467,9 +557,15 @@
       renderer.toneMappingExposure = m.exposure;
       bloom.strength = m.bloom;
       starMat.opacity = m.stars;
+      dustMat.color.setHex(m.dust);
+      dustMat.opacity = m.dustOp;
+      paintSkyDisc(m.disc);
       cloudMat.color.setHex(m.clouds);
       rainDrops.visible = m.rain;
-      upgradedGlassMats.forEach((gm) => { gm.emissiveIntensity = m.winEmit; });
+      upgradedGlassMats.forEach((gm) => {
+        gm.emissiveIntensity = m.winEmit;
+        gm.emissive.setHex(m.winTint);
+      });
       accentLightMats.forEach((am) => { am.emissiveIntensity = m.stripEmit; });
       const b = document.getElementById('btn-time');
       if (b) b.textContent = m.label;
@@ -956,6 +1052,11 @@
     }
 
     function detectZone(x, z) {
+      if (Math.hypot(x + 24, z + 38) < 28) return 'DLF Gateway Tower · Hafeez Contractor';
+      if (Math.hypot(x - 12, z + 48) < 22) return 'Building 10A · Corporate Hub';
+      if (Math.hypot(x - 40, z + 46) < 22) return 'Building 10B · Tower Plaza';
+      if (Math.hypot(x - 68, z - 2) < 24) return 'Cyber Greens · Mohit Gujral';
+      if (Math.hypot(x + 68, z + 33) < 28) return 'Building 9A/9B · Twin Towers';
       if (Math.hypot(x - 11, z + 1.5) < 13.5) return 'DLF CyberHub · Amphitheater';
       if (x >= -27 && x <= 49 && z >= -26.5 && z <= 15.8) return 'DLF CyberHub · Shops & Mall';
       if (z > 16 && z < 45) return 'NH-48 Boulevard';
@@ -1110,12 +1211,17 @@
         plane.lTip.visible = blink;
         plane.rTip.visible = blink;
 
+        // Dynamic FOV kick on turbo boost (cinematic speed rush!)
+        const targetFov = (thrustInput > 0 && turbo > 1.2) ? 74 : (thrustInput > 0 ? 67 : 62);
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4.5);
+        camera.updateProjectionMatrix();
+
         // Smooth aerial trailing camera
         const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.2, state.pos.z);
         const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
-        const camY = Math.max(8.0, pivot.y - Math.sin(state.pitch) * state.camDist + 2.4);
+        const camY = Math.max(6.0, pivot.y - Math.sin(state.pitch) * state.camDist + 2.4);
         const camZ = pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist;
-        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 10));
+        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 8.5));
         camera.lookAt(pivot);
       } else {
         // Compute camera-relative walking vector
@@ -1189,6 +1295,33 @@
           camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 14));
           camera.lookAt(pivot);
         }
+      }
+
+      // Gentle FOV return in walk mode
+      if (!state.planeMode && Math.abs(camera.fov - 62) > 0.1) {
+        camera.fov += (62 - camera.fov) * Math.min(1, dt * 5);
+        camera.updateProjectionMatrix();
+      }
+
+      // Animate floating dust/fireflies & occasional shooting stars!
+      skyDust.rotation.y += dt * 0.015;
+      if (starMat.opacity > 0.5) {
+        meteorTimer -= dt;
+        if (meteorTimer <= 0 && meteorLife <= 0) {
+          meteor.position.set((Math.random() - 0.5) * 260, 120 + Math.random() * 60, -210);
+          meteorLife = 0.75;
+          meteorTimer = 4.5 + Math.random() * 6.0;
+        }
+        if (meteorLife > 0) {
+          meteorLife -= dt;
+          meteor.position.x -= dt * 165;
+          meteor.position.y -= dt * 55;
+          meteorMat.opacity = Math.max(0, Math.sin((meteorLife / 0.75) * Math.PI) * 0.9);
+        } else {
+          meteorMat.opacity = 0;
+        }
+      } else {
+        meteorMat.opacity = 0;
       }
 
       // Animate drifting clouds & monsoon rain!
