@@ -41,7 +41,13 @@ def main() -> int:
     buckets: dict[str, list[bpy.types.Object]] = defaultdict(list)
     skipped_protected = 0
     for obj in before_objs:
-        if obj.name in protected:
+        # Strictly skip protected hero refs, ALL Skyline_* ring nodes (toggled off under ?gis=1),
+        # moving Car_*/Metro* hierarchies, and theme-emissive bulbs/LEDs/beacons.
+        if (
+            obj.name in protected
+            or obj.name.startswith(("Skyline_", "Car_", "Metro", "LampLED", "CH_Bulb"))
+            or any(k in obj.name for k in ("Tire", "Wheel", "StringBulb", "Bulb", "Beacon", "LED"))
+        ):
             skipped_protected += 1
             continue
         # Only join simple single-material static meshes with no children/parent

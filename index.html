@@ -234,6 +234,8 @@
     const ENABLE_GIS = urlParams.has('gis') && gisParam !== '0' && gisParam !== 'false';
     const GIS_MODE = gisParam === 'lod1' ? 'lod1' : gisParam === 'lod2' ? 'lod2' : 'auto';
     const ENABLE_DEBUG = urlParams.has('debug');
+    const USE_HERO_OPT = urlParams.get('hero') === 'opt';
+    const HERO_GLB_URL = USE_HERO_OPT ? './preview/cybercity.opt.glb' : './cybercity.glb';
 
     // Safe ?tileBase= override (default: 'tiles/') — allows local CORS / R2 testing with zero code changes
     function resolveTileBase(raw) {
@@ -1533,7 +1535,7 @@
     // Load exported DLF Cyber City .glb
     const loader = new GLTFLoader();
     loader.load(
-      './cybercity.glb',
+      HERO_GLB_URL,
       (gltf) => {
         const root = gltf.scene;
         const metroParts = [];
@@ -2421,6 +2423,7 @@
     if (ENABLE_DEBUG || ENABLE_GIS) {
       window.__TSC_DEBUG__ = {
         snapshot: () => ({
+          hero: USE_HERO_OPT ? 'opt' : 'default',
           gis: {
             enabled: ENABLE_GIS,
             mode: GIS_MODE,
@@ -2785,6 +2788,7 @@
         lastDebugUpdate = performance.now();
         debugHud.textContent =
           `FPS ${smoothedFps.toFixed(0)} | Calls ${renderer.info.render.calls} | Tris ${renderer.info.render.triangles}` +
+          (USE_HERO_OPT ? ' | Hero:opt' : '') +
           (ENABLE_GIS ? ` | GIS L1:${gisState.l1Count} L2:${gisState.l2Count} Q:${gisState.pendingCount}` : '');
       }
     }
