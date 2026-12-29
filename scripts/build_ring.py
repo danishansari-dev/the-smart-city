@@ -50,6 +50,7 @@ ENRICHED_DIR = ROOT / "build" / "enriched"
 RAW_GLB_DIR = ROOT / "build" / "tiles_ring"
 MASK_PATH = ROOT / "data" / "hero_exclusion_mask.geojson"
 RESTRICTED_PATH = ROOT / "data" / "restricted_zones.geojson"
+INFRA_CACHE_PATH = ROOT / "data" / "cache" / "osm_infra_3x3.json"
 PILOT_OSM_PATH = ROOT / "data" / "tiles" / "cyber-city.json"
 MANIFEST_URL = "https://storage.googleapis.com/open-buildings-temporal-data/v1/manifests/39_EPSG_32643_2023_06_30.json"
 
@@ -507,6 +508,16 @@ def main() -> int:
                     "holes_xy": holes_xy,
                 })
 
+    # Load cached 3x3 OSM infrastructure (roads, parks, flyovers, Rapid Metro viaducts)
+    infra_geoms = None
+    if INFRA_CACHE_PATH.exists():
+        import sys as _sys
+        if str(ROOT / "scripts") not in _sys.path:
+            _sys.path.insert(0, str(ROOT / "scripts"))
+        from infra_layers import clip_infra_for_tile, load_infra_geoms
+        infra_geoms = load_infra_geoms(INFRA_CACHE_PATH, to_utm)
+        print(f"[infra] Loaded cached {INFRA_CACHE_PATH.name} for road/park/flyover/metro clipping")
+
     enriched_paths = []
     ring_stats = []
     for tid in args.tiles:
@@ -517,6 +528,7 @@ def main() -> int:
         mc = Counter(r["material_class"] for r in recs)
         excl = sum(1 for r in recs if r["exclude_hero"])
         kept = len(recs) - excl
+        infra_tile = clip_infra_for_tile(infra_geoms, et, nt, TILE_SIZE, mask_utm) if infra_geoms else None
         epath.write_text(
             json.dumps({
                 "tile_id": tid,
@@ -525,6 +537,7 @@ def main() -> int:
                 "tile_size_m": TILE_SIZE,
                 "attribution": "Overture Maps Foundation (ODbL), OpenStreetMap contributors (ODbL), Google Open Buildings 2.5D Temporal 2023 (ODbL 1.0)",
                 "buildings": recs,
+                "infra": infra_tile,
             }, separators=(",", ":")),
             encoding="utf-8",
         )
