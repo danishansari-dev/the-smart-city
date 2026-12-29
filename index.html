@@ -56,6 +56,7 @@
       cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.24);
       background: rgba(12, 18, 34, 0.88); color: #e2e8f0;
       padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      white-space: nowrap; flex-shrink: 0;
       transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
     .btn:hover { background: rgba(30, 41, 69, 0.96); border-color: #38bdf8; color: #fff; }
@@ -65,7 +66,8 @@
 
     .hud-bottom {
       position: fixed; bottom: 14px; left: 16px; right: 16px; z-index: 20;
-      display: flex; align-items: flex-end; justify-content: space-between; pointer-events: none;
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+      gap: 8px; pointer-events: none;
     }
     .controls-card {
       pointer-events: auto;
@@ -73,7 +75,7 @@
       background: rgba(11, 16, 30, 0.86); border: 1px solid rgba(148, 163, 184, 0.2);
       font-size: 11px; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     }
-    .controls-wrap { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+    .controls-wrap { pointer-events: auto; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 32px); }
     .btn-help-close {
       cursor: pointer; border: none; background: transparent; color: #94a3b8;
       font-size: 15px; line-height: 1; padding: 0 2px; margin-left: 2px;
@@ -84,7 +86,11 @@
       background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
       color: #f8fafc; font-family: inherit; font-size: 11px; font-weight: 700;
     }
-    .right-actions { pointer-events: auto; display: flex; gap: 8px; }
+    .right-actions {
+      pointer-events: auto; display: flex; flex-wrap: wrap;
+      justify-content: flex-end; align-items: center; gap: 6px;
+      max-width: calc(100vw - 32px); margin-left: auto;
+    }
     #error-banner {
       display: none; position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
       z-index: 60; padding: 10px 16px; border-radius: 10px;
@@ -139,9 +145,12 @@
     }
     .lm-item:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
     .lm-cat { font-size: 10px; color: #94a3b8; white-space: nowrap; }
-    @media (max-width: 1020px) {
-      #gis-attribution { bottom: 112px !important; right: 12px !important; font-size: 9.5px !important; }
-      #debug-hud { bottom: 136px !important; }
+    @media (max-width: 960px) {
+      .right-actions .btn, .teleports .btn {
+        padding: 5px 10px; font-size: 11px; line-height: 1.2; white-space: nowrap;
+      }
+      .controls-card { padding: 6px 9px; font-size: 10.5px; gap: 6px; }
+      #gis-attribution { right: 12px; font-size: 9.5px !important; }
     }
   </style>
   <script type="importmap">
@@ -1175,6 +1184,22 @@
         const swCol = m.rain ? 0x3c434d : ((key === 'day' || key === 'morning') ? 0x9a968e : (key === 'sunset' ? 0x87766e : 0x444952));
         livingState.sidewalkMats.forEach((sm) => { sm.color.setHex(swCol); sm.roughness = m.rain ? 0.35 : 0.90; });
       }
+      // Iteration 3: ground Rapid Metro station/skywalk concrete & steel against Night cyan wash
+      if (livingState.stationStructMats.length > 0) {
+        const isDark = key === 'night' || key === 'cyberpunk' || key === 'emerald';
+        const tr = m.rain ? 0.74 : (isDark ? 0.76 : 1.0);
+        const tg = m.rain ? 0.76 : (isDark ? 0.72 : 1.0);
+        const tb = m.rain ? 0.78 : (isDark ? 0.66 : 1.0);
+        const sr = m.rain ? 0.55 : (isDark ? 0.82 : 0.80);
+        livingState.stationStructMats.forEach((entry) => {
+          entry.mat.color.setRGB(entry.baseColor.r * tr, entry.baseColor.g * tg, entry.baseColor.b * tb);
+          entry.mat.roughness = sr;
+        });
+      }
+      if (livingState.stationGlassMats.length > 0) {
+        const sgEmit = { day: 0.06, morning: 0.14, sunset: 0.24, rain: 0.30, night: 0.30, cyberpunk: 0.32, emerald: 0.28 }[key] ?? 0.24;
+        livingState.stationGlassMats.forEach((gm) => { gm.emissiveIntensity = sgEmit; });
+      }
       if (livingState.distTrainMat) {
         livingState.distTrainMat.emissiveIntensity = key === 'day' ? 0.08 : (key === 'morning' ? 0.35 : (key === 'sunset' ? 1.05 : 1.45));
       }
@@ -1820,6 +1845,8 @@
       uLeafRimColor: { value: new THREE.Color(0xffcfa0) },
       uSunDir: { value: new THREE.Vector3(-0.6, 0.5, 0.6).normalize() },
       sidewalkMats: [],
+      stationStructMats: [],
+      stationGlassMats: [],
       stringBulbMats: [],
       carConeMat: null,
       carConeMesh: null,
@@ -2340,6 +2367,45 @@
             obj.renderOrder = 2;
           }
 
+          // Iteration 3: ground Rapid Metro station/skywalk structure & dial down chalky pale-cyan StationGlass glow
+          if (obj.isMesh && obj.material && (obj.name.startsWith('Station_') || obj.name.startsWith('Skywalk_'))) {
+            const smName = obj.material.name || '';
+            if (smName === 'StationGlass') {
+              if (!obj.name.startsWith('Skywalk_Glass')) obj.material = obj.material.clone();
+              obj.material.color.setHex(0x183548);
+              obj.material.emissive.setHex(0x1e5c78);
+              obj.material.roughness = 0.14;
+              obj.material.metalness = 0.42;
+              obj.material.envMapIntensity = 0.65;
+              const curK = timeOrder[timeIdx];
+              obj.material.emissiveIntensity = { day: 0.06, morning: 0.14, sunset: 0.24, rain: 0.30, night: 0.30, cyberpunk: 0.32, emerald: 0.28 }[curK] ?? 0.24;
+              livingState.stationGlassMats.push(obj.material);
+            } else if (
+              !obj.name.includes('Sign') && !obj.name.includes('LightCore') &&
+              !obj.name.includes('Strip') && !obj.name.includes('Glow') &&
+              !smName.includes('Strip') && !smName.includes('Sign') && !smName.includes('LED')
+            ) {
+              // Clone so unrelated towers sharing SilverAlu/DarkSteel/Concrete keep their original look
+              const stMat = obj.material.clone();
+              if (obj.name === 'Station_RoofArch') stMat.metalness = 0.25;
+              stMat.roughness = Math.max(stMat.roughness ?? 0.6, 0.80);
+              stMat.envMapIntensity = 0.35;
+              const baseColor = stMat.color.clone();
+              const curK = timeOrder[timeIdx];
+              const isDark = curK === 'night' || curK === 'cyberpunk' || curK === 'emerald';
+              const isRain = TIME_MODES[curK].rain;
+              if (isRain) {
+                stMat.color.setRGB(baseColor.r * 0.74, baseColor.g * 0.76, baseColor.b * 0.78);
+                stMat.roughness = 0.55;
+              } else if (isDark) {
+                stMat.color.setRGB(baseColor.r * 0.76, baseColor.g * 0.72, baseColor.b * 0.66);
+                stMat.roughness = 0.82;
+              }
+              obj.material = stMat;
+              livingState.stationStructMats.push({ mat: stMat, baseColor });
+            }
+          }
+
           // Shift the single NH-48 median lamp at X=34 east beside the skywalk so the Rapid Metro sign is 100% clear
           if (obj.name === 'LampPole_34' || obj.name === 'LampArm_34' || obj.name === 'LampLED_N_34' || obj.name === 'LampLED_S_34') {
             obj.position.x += 9.0;
@@ -2384,8 +2450,34 @@
           // Blender Y = -35.8/-39.5 -> Three.js Z = +35.8/+39.5 (Eastbound, +X)
           const dir = center.z < 31 ? -1 : 1;
           const baseSpeed = 11 + Math.random() * 6;
+          const headMeshes = parts.filter((p) => p.name.includes('_HL_'));
+          headMeshes.forEach((hm) => { if (hm.material) hm.material = hm.material.clone(); });
           const tailMeshes = parts.filter((p) => p.name.includes('_TL_'));
           tailMeshes.forEach((tm) => { if (tm.material) tm.material = tm.material.clone(); });
+          // Iteration 3: Night metallic paint & reflective cabin glass sheen so dark sedans catch rim highlights (0 extra calls)
+          parts.forEach((p) => {
+            if (!p.isMesh || !p.material) return;
+            const pn = p.name;
+            if (pn.includes('_Wheel') || pn.includes('_HL_') || pn.includes('_TL_')) return;
+            const pm = p.material;
+            if (pn.includes('_Cabin') || pm.name === 'CarGlass') {
+              pm.roughness = 0.08;
+              pm.metalness = 0.12;
+              pm.envMapIntensity = 1.55;
+              pm.color.setHex(0x24384e);
+            } else if (pn.includes('_Lower') || pn.includes('_Roof')) {
+              pm.metalness = Math.max(pm.metalness ?? 0, 0.55);
+              pm.roughness = Math.min(pm.roughness ?? 0.5, 0.28);
+              pm.envMapIntensity = 1.45;
+              if (pm.isMeshPhysicalMaterial) {
+                pm.clearcoat = 0.85;
+                pm.clearcoatRoughness = 0.14;
+              }
+              if (pm.name === 'CarBlack' && pm.color.r < 0.08) {
+                pm.color.setHex(0x202630);
+              }
+            }
+          });
           // Pivot-safe wheel spin setup: re-center each wheel geometry to its true hub origin once!
           const wheelMeshes = [];
           parts.filter((p) => p.name.includes('_Wheel')).forEach((wm) => {
@@ -2405,7 +2497,7 @@
           carGroups.push({
             group: g, dir, baseSpeed, speed: baseSpeed,
             laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
-            tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
+            headMeshes, tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
           });
         });
 
@@ -2548,6 +2640,20 @@
     const controlsBar = document.getElementById('controls-bar');
     const btnHelpToggle = document.getElementById('btn-help-toggle');
     const zoneDot = document.getElementById('zone-dot');
+    const hudBottomEl = document.querySelector('.hud-bottom');
+
+    function syncHudBottomOffsets() {
+      if (!hudBottomEl) return;
+      const rect = hudBottomEl.getBoundingClientRect();
+      const baseBottom = Math.max(58, Math.round(window.innerHeight - rect.top) + 10);
+      const attrEl = document.getElementById('gis-attribution');
+      const dbgEl = document.getElementById('debug-hud');
+      if (attrEl) attrEl.style.bottom = `${baseBottom}px`;
+      if (dbgEl) dbgEl.style.bottom = `${attrEl ? baseBottom + Math.max(24, Math.round(attrEl.getBoundingClientRect().height) + 6) : baseBottom}px`;
+    }
+    if (window.ResizeObserver && hudBottomEl) {
+      new ResizeObserver(() => syncHudBottomOffsets()).observe(hudBottomEl);
+    }
 
     function renderControlsBar() {
       if (state.planeMode) {
@@ -2555,6 +2661,7 @@
       } else {
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
       }
+      requestAnimationFrame(syncHudBottomOffsets);
     }
     let controlsVisible = true;
     renderControlsBar();
@@ -2562,6 +2669,7 @@
       controlsVisible = !controlsVisible;
       controlsBar.style.display = controlsVisible ? 'flex' : 'none';
       btnHelpToggle.textContent = controlsVisible ? '×' : '?';
+      requestAnimationFrame(syncHudBottomOffsets);
       e.currentTarget.blur();
     });
 
@@ -3061,6 +3169,7 @@
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
       composer.setSize(window.innerWidth, window.innerHeight);
+      syncHudBottomOffsets();
     });
 
     // Main animation loop
@@ -4109,6 +4218,7 @@
         'position:fixed;right:12px;bottom:94px;z-index:20;pointer-events:none;font:600 11px/1.4 ui-monospace,monospace;' +
         'color:#e2e8f0;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.4);border-radius:8px;padding:6px 10px;';
       document.body.appendChild(debugHud);
+      requestAnimationFrame(syncHudBottomOffsets);
     }
     if (ENABLE_DEBUG || ENABLE_GIS) {
       window.__TSC_DEBUG__ = {
@@ -4695,11 +4805,18 @@
         } else {
           c.blockedTimer = 0;
         }
-        // Realistic steady crimson brake lights whenever stopping
+        // Realistic running-light floor in dark themes + steady crimson brake lights whenever stopping
+        if (c.headMeshes) {
+          c.headMeshes.forEach((hm) => {
+            if (hm.material && 'emissiveIntensity' in hm.material) {
+              hm.material.emissiveIntensity = darkTime ? 1.9 : 0.8;
+            }
+          });
+        }
         if (c.tailMeshes) {
           c.tailMeshes.forEach((tm) => {
             if (tm.material && 'emissiveIntensity' in tm.material) {
-              tm.material.emissiveIntensity = shouldStop ? 3.2 : 1.0;
+              tm.material.emissiveIntensity = shouldStop ? 3.2 : (darkTime ? 1.85 : 0.7);
             }
           });
         }
