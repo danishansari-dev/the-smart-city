@@ -7,6 +7,7 @@ import { applyTimeMode } from '../scene/themes';
 import { birds, player, tableColliders } from '../living/npcs';
 import { plane } from '../player/planeController';
 import { resolveCollisions } from '../player/walkController';
+import { GTA_MOVE } from '../player/cameraController';
 import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
 import { DriveModeController } from '../physics/driveMode';
 
@@ -39,7 +40,7 @@ export function renderControlsBar() {
   } else if (state.driveMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span><span><kbd>V</kbd> Walk</span>';
   } else {
-    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>V</kbd> Drive</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Alt</kbd> Walk</span><span><kbd>Space</kbd> Jump</span><span><kbd>C</kbd> Cam</span><span><kbd>V</kbd> Drive</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span>';
   }
   requestAnimationFrame(syncHudBottomOffsets);
 }
@@ -59,7 +60,13 @@ export async function toggleDriveMode() {
     updateDriveAudio(false, 0, false, 0, false);
     player.root.visible = !state.firstPerson;
     state.pos.set(driveCtrl.position.x, 0.25, Math.min(16.9, driveCtrl.position.z));
+    state.velX = 0;
     state.velY = 0;
+    state.velZ = 0;
+    state.driveYawOffset = 0;
+    state.drivePitchOffset = 0;
+    state.targetYaw = state.yaw;
+    state.targetPitch = state.pitch;
     btnDrive.textContent = '🚗 Drive';
     btnDrive.classList.remove('primary');
     btnDriveHud.style.display = 'none';
@@ -120,8 +127,12 @@ export function togglePlaneMode() {
     // Take off smoothly right above CyberHub overlooking Gateway Tower & NH-48!
     state.pos.set(11, Math.max(46, state.pos.y + 38), 64);
     state.yaw = 0.08;
+    state.targetYaw = 0.08;
     state.charYaw = 0.08;
     state.pitch = -0.18;
+    state.targetPitch = -0.18;
+    state.velX = 0;
+    state.velZ = 0;
     state.planeThrottle = 28.0;
     state.planeSpeed = 28.0;
     state.planeYawRate = 0.0;
@@ -137,11 +148,16 @@ export function togglePlaneMode() {
     plane.root.visible = false;
     player.root.visible = !state.firstPerson;
     state.pos.set(11, 0.24, 15.2);
+    state.velX = 0;
     state.velY = 0;
+    state.velZ = 0;
     state.yaw = 0;
+    state.targetYaw = 0;
     state.charYaw = 0;
-    state.pitch = -0.04;
-    state.camDist = 5.6;
+    state.pitch = GTA_MOVE.defaultPitch;
+    state.targetPitch = GTA_MOVE.defaultPitch;
+    state.camDist = GTA_MOVE.defaultCamDist;
+    runtime.snapCamNextFrame = true;
     btnPlane.textContent = '✈ Plane Mode';
     btnPlane.classList.remove('primary');
     zoneDot.style.background = '#38bdf8';
@@ -297,7 +313,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     }
   }
   if (e.code === 'Space' && !state.planeMode && !state.driveMode && state.onGround) {
-    state.velY = 8.4;
+    state.velY = GTA_MOVE.jumpVel;
     state.onGround = false;
   }
 });
@@ -363,9 +379,13 @@ tpBtns.forEach((btn) => {
     tpBtns.forEach((b) => b.classList.toggle('primary', b === btn));
     state.pos.set(...t.pos);
     state.yaw = t.yaw;
+    state.targetYaw = t.yaw;
     state.charYaw = t.yaw;
     state.pitch = t.pitch;
+    state.targetPitch = t.pitch;
+    state.velX = 0;
     state.velY = 0;
+    state.velZ = 0;
     runtime.snapCamNextFrame = true;
     (btn as HTMLElement).blur();
   });

@@ -16,8 +16,8 @@ describe('Step #6 · MIT Rigged Humanoid GLB & Animation State Machine', () => {
     expect(resolveHumanClip({ speedMs: 12, onGround: false })).toBe('Jump');
     expect(resolveHumanClip({ speedMs: 0, onGround: true, waving: true })).toBe('Wave');
     expect(resolveHumanClip({ speedMs: 15.5, onGround: true })).toBe('Sprint');
-    expect(resolveHumanClip({ speedMs: 7.8, onGround: true })).toBe('Jog');
-    expect(resolveHumanClip({ speedMs: 1.65, onGround: true })).toBe('Walk');
+    expect(resolveHumanClip({ speedMs: 6.0, onGround: true })).toBe('Jog');
+    expect(resolveHumanClip({ speedMs: 3.9, onGround: true })).toBe('Walk');
     expect(resolveHumanClip({ speedMs: 0, onGround: true })).toBe('Idle');
   });
 

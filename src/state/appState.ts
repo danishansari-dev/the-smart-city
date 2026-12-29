@@ -65,6 +65,7 @@ export const runtime = {
   gisGroundHorizonU: { value: new THREE.Color(0xb27670) },
   gisMatBundle: null as Record<string, any> | null,
   dragging: false,
+  dragButton: 0,
   downX: 0,
   downY: 0,
   lastX: 0,
@@ -93,10 +94,18 @@ export const teleports: Record<string, TeleportSpot> = {
 
 export const state = {
   pos: new THREE.Vector3(...teleports.gate.pos),
+  velX: 0,
   velY: 0,
+  velZ: 0,
   yaw: 0, // 0 = looking north (-Z) into CyberHub!
-  pitch: -0.08,
-  camDist: 5.6,
+  pitch: -0.14,
+  targetYaw: 0,
+  targetPitch: -0.14,
+  mouseIdleSec: 99,
+  driveYawOffset: 0,
+  drivePitchOffset: 0,
+  driveCamIdleSec: 99,
+  camDist: 4.4,
   firstPerson: false,
   planeMode: false,
   driveMode: false,
