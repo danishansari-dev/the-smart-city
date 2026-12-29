@@ -14,10 +14,10 @@
       "default:class_area": 145,
       "google_ob25d:2023": 1479
     },
-    "tris_lod1": 18386,
-    "bytes_lod1": 424176,
+    "tris_lod1": 18456,
+    "bytes_lod1": 433340,
     "tris_lod2": 10643,
-    "bytes_lod2": 254436
+    "bytes_lod2": 254864
   },
   {
     "id": "E704_N3155",
@@ -35,10 +35,10 @@
       "default:class_area": 124,
       "osm:levels": 2
     },
-    "tris_lod1": 7295,
-    "bytes_lod1": 173784,
+    "tris_lod1": 7725,
+    "bytes_lod1": 185960,
     "tris_lod2": 4038,
-    "bytes_lod2": 98784
+    "bytes_lod2": 98952
   },
   {
     "id": "E705_N3155",
@@ -56,9 +56,9 @@
       "default:class_area": 79
     },
     "tris_lod1": 3251,
-    "bytes_lod1": 82796,
+    "bytes_lod1": 83412,
     "tris_lod2": 952,
-    "bytes_lod2": 28812
+    "bytes_lod2": 28860
   },
   {
     "id": "E703_N3154",
@@ -75,10 +75,10 @@
       "google_ob25d:2023": 440,
       "default:class_area": 97
     },
-    "tris_lod1": 7824,
-    "bytes_lod1": 175036,
+    "tris_lod1": 8020,
+    "bytes_lod1": 182884,
     "tris_lod2": 4266,
-    "bytes_lod2": 102988
+    "bytes_lod2": 103204
   },
   {
     "id": "E704_N3154",
@@ -97,10 +97,10 @@
       "google_ob25d:2023": 467,
       "osm:height": 1
     },
-    "tris_lod1": 9470,
-    "bytes_lod1": 213368,
+    "tris_lod1": 9805,
+    "bytes_lod1": 224084,
     "tris_lod2": 5470,
-    "bytes_lod2": 134176
+    "bytes_lod2": 134428
   },
   {
     "id": "E705_N3154",
@@ -118,10 +118,10 @@
       "default:class_area": 144,
       "osm:levels": 5
     },
-    "tris_lod1": 8347,
-    "bytes_lod1": 196740,
+    "tris_lod1": 9018,
+    "bytes_lod1": 214492,
     "tris_lod2": 4274,
-    "bytes_lod2": 106872
+    "bytes_lod2": 107216
   },
   {
     "id": "E703_N3153",
@@ -139,10 +139,10 @@
       "google_ob25d:2023": 501,
       "osm:levels": 4
     },
-    "tris_lod1": 9781,
-    "bytes_lod1": 218352,
+    "tris_lod1": 10066,
+    "bytes_lod1": 229020,
     "tris_lod2": 5689,
-    "bytes_lod2": 135228
+    "bytes_lod2": 135600
   },
   {
     "id": "E704_N3153",
@@ -161,10 +161,10 @@
       "osm:levels": 8,
       "osm:height": 1
     },
-    "tris_lod1": 12862,
-    "bytes_lod1": 294176,
+    "tris_lod1": 13517,
+    "bytes_lod1": 313256,
     "tris_lod2": 8054,
-    "bytes_lod2": 196976
+    "bytes_lod2": 197252
   },
   {
     "id": "E705_N3153",
@@ -181,9 +181,9 @@
       "google_ob25d:2023": 2306,
       "default:class_area": 178
     },
-    "tris_lod1": 28338,
-    "bytes_lod1": 650312,
+    "tris_lod1": 28346,
+    "bytes_lod1": 661392,
     "tris_lod2": 19563,
-    "bytes_lod2": 462192
+    "bytes_lod2": 463324
   }
 ]

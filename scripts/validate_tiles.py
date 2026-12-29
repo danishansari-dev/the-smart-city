@@ -104,7 +104,7 @@ def main() -> int:
 
     for t in manifest["tiles"]:
         tid = t["id"]
-        for lod_key, max_meshes in (("lod1", 9), ("lod2", 4)):
+        for lod_key, max_meshes in (("lod1", 10), ("lod2", 4)):
             rel = t.get(lod_key)
             if not rel:
                 continue

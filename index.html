@@ -937,6 +937,19 @@
         const roadRough = m.rain ? 0.32 : 0.88;
         gisMatBundle.mat_road_major.roughness = roadRough;
         gisMatBundle.mat_road_minor.roughness = m.rain ? 0.38 : 0.90;
+        const gisWallEmit = { day: 0.0, morning: 0.10, sunset: 0.60, rain: 0.70, night: 1.25, emerald: 1.15, neon: 1.35 }[key] ?? 0.60;
+        const accentGlow = { day: 0.15, morning: 0.35, sunset: 1.35, rain: 1.45, night: 1.85, emerald: 1.95, neon: 2.10 }[key] ?? 1.35;
+        ['mat_glass_office', 'mat_concrete_commercial', 'mat_residential', 'mat_lod2_walls'].forEach((mn) => {
+          const mm = gisMatBundle[mn];
+          if (mm) {
+            mm.emissiveIntensity = gisWallEmit * (mm.userData.gisEmitMul ?? 1.0);
+            mm.emissive.setHex(key === 'day' || key === 'morning' ? 0xffffff : m.winTint);
+            if (mm.userData.uLobbyEmit) mm.userData.uLobbyEmit.value = gisWallEmit;
+          }
+        });
+        if (gisMatBundle.mat_rooftop_accent) {
+          gisMatBundle.mat_rooftop_accent.color.setScalar(accentGlow);
+        }
       }
       hemiLight.color.setHex(m.hemiSky);
       hemiLight.groundColor.setHex(m.hemiGround);
@@ -2273,78 +2286,87 @@
 
     // Shared procedural lit window facade materials for streamed GIS tiles (0 extra draw calls, uses TEXCOORD_0 world-meter UVs!)
     let gisMatBundle = null;
-    function makeGisFacadeTex(kind) {
+    function makeGisFacadePair(kind) {
       const w = 512, h = 512;
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      const ctx = c.getContext('2d');
+      const cA = document.createElement('canvas'); cA.width = w; cA.height = h;
+      const cE = document.createElement('canvas'); cE.width = w; cE.height = h;
+      const a = cA.getContext('2d');
+      const e = cE.getContext('2d');
       const rows = kind === 'office' ? 10 : (kind === 'res' ? 9 : 8);
-      const cols = kind === 'office' ? 8 : (kind === 'res' ? 6 : 6);
+      const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
       let s = (kind === 'office' ? 101 : kind === 'res' ? 211 : 307) * 9973;
       const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 
-      // Base cladding & structural spandrels
-      if (kind === 'office') {
-        ctx.fillStyle = '#0e1726';
-      } else if (kind === 'res') {
-        ctx.fillStyle = '#6f655b';
-      } else if (kind === 'comm') {
-        ctx.fillStyle = '#5c5852';
-      } else {
-        ctx.fillStyle = '#383d46';
-      }
-      ctx.fillRect(0, 0, w, h);
+      // Bright neutral cladding base so COLOR_0 chromatic palettes shine cleanly without crushing dark!
+      a.fillStyle = kind === 'office' ? '#c8d2dc' : (kind === 'res' ? '#ede8e0' : (kind === 'comm' ? '#e2ddd4' : '#c6c9cc'));
+      a.fillRect(0, 0, w, h);
+      e.fillStyle = '#000000';
+      e.fillRect(0, 0, w, h);
 
-      const cw = w / cols, ch = h / rows;
-      // Draw crisp floor slab lines
-      ctx.fillStyle = kind === 'office' ? '#1c293d' : (kind === 'res' ? '#8c8176' : '#746e66');
-      for (let r = 0; r < rows; r++) {
-        ctx.fillRect(0, r * ch, w, kind === 'office' ? 5 : 7);
-      }
+      const ch = h / rows;
+      // Crisp floor spandrel bands in albedo only
+      a.fillStyle = kind === 'office' ? '#adb8c4' : '#cbc4b8';
+      for (let r = 0; r < rows; r++) a.fillRect(0, r * ch, w, kind === 'office' ? 6 : 8);
 
       if (kind === 'utility') {
-        // Subtle architectural panel seams only (no bright windows on sheds/warehouses)
-        ctx.fillStyle = '#2b3038';
-        for (let cc = 0; cc < cols; cc++) ctx.fillRect(cc * cw, 0, 2, h);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(1 / 20, 1 / 24);
-        tex.anisotropy = 4;
-        return tex;
+        a.fillStyle = '#9aa0a6';
+        for (let x = 0; x < w; x += 64) a.fillRect(x, 0, 2, h);
+        const map = new THREE.CanvasTexture(cA);
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(1 / 20, 1 / 24);
+        map.anisotropy = maxAniso;
+        return { map, emissiveMap: null };
       }
 
-      const litProb = kind === 'office' ? 0.30 : (kind === 'comm' ? 0.28 : 0.26);
-      const px = kind === 'office' ? 2 : 7;
-      const py = kind === 'office' ? 12 : 12;
+      // Irregular multi-bay window rhythms eliminate diagonal tiling artifacts at 185m altitude!
+      const litProb = kind === 'office' ? 0.34 : (kind === 'comm' ? 0.30 : 0.26);
+      const bayWidths = kind === 'office' ? [48, 64, 48, 80, 48, 64, 80, 80] : [72, 96, 72, 100, 72, 100];
       for (let r = 0; r < rows; r++) {
-        // Horizontal glass curtain-wall ribbon look (sleek DLF Gateway / Tower 10A style, never checkerboard!)
-        const floorLit = rand() < (kind === 'office' ? 0.65 : 0.85);
-        for (let cc = 0; cc < cols; cc++) {
-          const isLit = floorLit && rand() < litProb;
-          if (isLit) {
+        const floorActive = rand() < (kind === 'office' ? 0.72 : 0.88);
+        let x = 0;
+        for (let bi = 0; bi < bayWidths.length && x < w; bi++) {
+          const bw = bayWidths[(bi + r) % bayWidths.length];
+          const px = kind === 'office' ? 3 : 8;
+          const py = kind === 'office' ? 11 : 12;
+          const ww = Math.max(8, bw - px * 2);
+          const wh = Math.max(8, ch - py * 1.55);
+          // Daylight glass albedo ONLY (reflective blue-slate / bronze-charcoal, zero neon glow baked in!)
+          const gTone = rand();
+          if (kind === 'office') {
+            a.fillStyle = gTone > 0.5 ? '#5c7894' : (gTone > 0.2 ? '#4c657e' : '#738ea8');
+          } else {
+            a.fillStyle = gTone > 0.5 ? '#546476' : '#404c5a';
+          }
+          a.fillRect(x + px, r * ch + py, ww, wh);
+          // Interior lights strictly in emissiveMap
+          if (floorActive && rand() < litProb) {
             const p = rand();
             if (kind === 'office') {
-              ctx.fillStyle = p < 0.55 ? '#ffd485' : (p < 0.82 ? '#7dd3fc' : '#e0f2fe');
+              e.fillStyle = p < 0.58 ? '#ffd68a' : (p < 0.84 ? '#a5f3fc' : '#fff7ed');
             } else if (kind === 'res') {
-              ctx.fillStyle = p < 0.74 ? '#ffc970' : '#ffeec2';
+              e.fillStyle = p < 0.76 ? '#ffcb74' : '#fff1cc';
             } else {
-              ctx.fillStyle = p < 0.62 ? '#ffcf7d' : '#a5d8ff';
+              e.fillStyle = p < 0.65 ? '#ffd285' : '#bae6fd';
             }
-          } else {
-            ctx.fillStyle = kind === 'office' ? '#102136' : (kind === 'res' ? '#2c2926' : '#1f2836');
+            e.fillRect(x + px + 1, r * ch + py + 1, Math.max(4, ww - 2), Math.max(4, wh - 2));
           }
-          ctx.fillRect(cc * cw + px, r * ch + py, cw - px * 2, ch - py * 1.55);
+          x += bw;
         }
       }
 
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      // Sleek wider horizontal window bays (1 repeat = 30m wide × 34m tall)
-      tex.repeat.set(1 / 30, 1 / 34);
-      tex.anisotropy = 4;
-      return tex;
+      const map = new THREE.CanvasTexture(cA);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(1 / 32, 1 / 36);
+      map.anisotropy = maxAniso;
+
+      const emissiveMap = new THREE.CanvasTexture(cE);
+      emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+      emissiveMap.repeat.set(1 / 32, 1 / 36);
+      emissiveMap.anisotropy = maxAniso;
+      return { map, emissiveMap };
     }
 
     function makeFlatGrainTex(kind) {
@@ -2386,49 +2408,97 @@
       return tex;
     }
 
+    function attachGis3ZoneShader(mat, hasLobby, initLobbyEmit) {
+      const uLobby = { value: initLobbyEmit };
+      mat.userData.uLobbyEmit = uLobby;
+      mat.customProgramCacheKey = () => `tsc-gis-3zone-${hasLobby ? 'lobby' : 'plain'}`;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uLobbyEmit = uLobby;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vGisWorldUv;')
+          .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGisWorldUv = uv;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uLobbyEmit;\nvarying vec2 vGisWorldUv;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             // Gentle vertical grounding weathering near street level (0..8m)
+             diffuseColor.rgb *= mix(0.84, 1.0, clamp(vGisWorldUv.y / 8.0, 0.0, 1.0));
+             ${hasLobby ? 'if (vGisWorldUv.y > 4.35 && vGisWorldUv.y < 4.85) diffuseColor.rgb *= 0.65;' : ''}`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             // Macro 16m x 12m office suite occupancy breakup (eliminates repeating texture seams at 185m!)
+             float suiteHash = fract(sin(dot(floor(vGisWorldUv / vec2(16.0, 12.0)), vec2(12.9898, 78.233))) * 43758.5453);
+             totalEmissiveRadiance *= mix(0.18, 1.28, suiteHash);
+             ${hasLobby ? `
+             // Double-height lit ground-floor storefronts / lobbies (0.2m .. 4.4m)
+             if (vGisWorldUv.y > 0.2 && vGisWorldUv.y < 4.4) {
+               float bay = fract(vGisWorldUv.x / 4.5);
+               float isGlass = step(0.12, bay) * step(bay, 0.88);
+               totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(1.0, 0.78, 0.45) * uLobbyEmit * 0.85, isGlass);
+             }` : ''}`
+          );
+      };
+    }
+
     function getGisMatBundle() {
       if (gisMatBundle) return gisMatBundle;
-      const tm = TIME_MODES[timeOrder[timeIdx]];
-      const tOff = makeGisFacadeTex('office');
-      const tComm = makeGisFacadeTex('comm');
-      const tRes = makeGisFacadeTex('res');
-      const tUtil = makeGisFacadeTex('utility');
+      const curKey = timeOrder[timeIdx];
+      const tm = TIME_MODES[curKey];
+      const initWallEmit = { day: 0.0, morning: 0.10, sunset: 0.60, rain: 0.70, night: 1.25, emerald: 1.15, neon: 1.35 }[curKey] ?? 0.60;
+      const initAccent = { day: 0.15, morning: 0.35, sunset: 1.35, rain: 1.45, night: 1.85, emerald: 1.95, neon: 2.10 }[curKey] ?? 1.35;
+      const pOff = makeGisFacadePair('office');
+      const pComm = makeGisFacadePair('comm');
+      const pRes = makeGisFacadePair('res');
+      const pUtil = makeGisFacadePair('utility');
       const tPark = makeFlatGrainTex('park');
       const tRdMaj = makeFlatGrainTex('road_major');
       const tRdMin = makeFlatGrainTex('road_minor');
       const tConc = makeFlatGrainTex('concrete');
-      const make = (name, tex, opts) => {
+      const make = (name, pair, opts) => {
+        const tex = pair?.map || pair || null;
+        const emap = pair?.emissiveMap || null;
         const mat = new THREE.MeshStandardMaterial({
           name,
-          map: tex || null,
+          map: tex,
           color: opts.color,
           metalness: opts.metalness,
           roughness: opts.roughness,
           vertexColors: opts.vertexColors ?? true,
-          emissive: opts.emissive ? new THREE.Color(tm.winTint) : new THREE.Color(0x000000),
-          emissiveMap: opts.emissive ? tex : null,
-          emissiveIntensity: opts.emissive ? tm.winEmit * (opts.emitMul ?? 0.65) : 0,
+          emissive: emap ? new THREE.Color(curKey === 'day' || curKey === 'morning' ? 0xffffff : tm.winTint) : new THREE.Color(0x000000),
+          emissiveMap: emap,
+          emissiveIntensity: emap ? initWallEmit * (opts.emitMul ?? 1.0) : 0,
           polygonOffset: !!opts.polyOffset,
           polygonOffsetFactor: opts.polyOffset ?? 0,
           polygonOffsetUnits: opts.polyOffset ?? 0,
         });
         mat.userData.sharedGis = true;
-        mat.userData.gisEmitMul = opts.emitMul ?? 0.65;
-        if (opts.emissive) upgradedGlassMats.push(mat);
+        mat.userData.gisEmitMul = opts.emitMul ?? 1.0;
+        if (opts.threeZone) attachGis3ZoneShader(mat, !!opts.hasLobby, initWallEmit);
         return mat;
       };
+      const accentMat = new THREE.MeshBasicMaterial({
+        name: 'mat_rooftop_accent',
+        vertexColors: true,
+        toneMapped: false,
+        color: new THREE.Color().setScalar(initAccent),
+      });
+      accentMat.userData.sharedGis = true;
       gisMatBundle = {
-        mat_glass_office: make('mat_glass_office', tOff, { color: 0xcbe5ff, metalness: 0.78, roughness: 0.16, emissive: true, emitMul: 0.88 }),
-        mat_concrete_commercial: make('mat_concrete_commercial', tComm, { color: 0xf4eee4, metalness: 0.16, roughness: 0.60, emissive: true, emitMul: 0.60 }),
-        mat_residential: make('mat_residential', tRes, { color: 0xf7ede2, metalness: 0.08, roughness: 0.72, emissive: true, emitMul: 0.56 }),
-        mat_utility_low: make('mat_utility_low', tUtil, { color: 0xcbd5e1, metalness: 0.05, roughness: 0.88, emissive: false }),
-        mat_roof_cap: make('mat_roof_cap', null, { color: 0x333b48, metalness: 0.05, roughness: 0.92, emissive: false }),
-        mat_lod2_walls: make('mat_lod2_walls', tComm, { color: 0xf8fafc, metalness: 0.30, roughness: 0.50, emissive: true, emitMul: 0.64 }),
-        mat_lod2_roof: make('mat_lod2_roof', null, { color: 0x333b48, metalness: 0.05, roughness: 0.92, emissive: false }),
-        mat_park_green: make('mat_park_green', tPark, { color: 0xa7f3d0, metalness: 0.0, roughness: 0.94, emissive: false, polyOffset: -1 }),
-        mat_road_minor: make('mat_road_minor', tRdMin, { color: 0xd1d5db, metalness: 0.05, roughness: 0.90, emissive: false, polyOffset: -2 }),
-        mat_road_major: make('mat_road_major', tRdMaj, { color: 0xe2e8f0, metalness: 0.08, roughness: 0.88, emissive: false, polyOffset: -3 }),
-        mat_infra_elevated: make('mat_infra_elevated', tConc, { color: 0xf1f5f9, metalness: 0.08, roughness: 0.80, emissive: false }),
+        mat_glass_office: make('mat_glass_office', pOff, { color: 0xffffff, metalness: 0.72, roughness: 0.18, emitMul: 1.0, threeZone: true, hasLobby: true }),
+        mat_concrete_commercial: make('mat_concrete_commercial', pComm, { color: 0xffffff, metalness: 0.10, roughness: 0.70, emitMul: 0.85, threeZone: true, hasLobby: true }),
+        mat_residential: make('mat_residential', pRes, { color: 0xffffff, metalness: 0.04, roughness: 0.80, emitMul: 0.80, threeZone: true, hasLobby: false }),
+        mat_utility_low: make('mat_utility_low', pUtil, { color: 0xffffff, metalness: 0.04, roughness: 0.90 }),
+        mat_roof_cap: make('mat_roof_cap', null, { color: 0x3b4252, metalness: 0.05, roughness: 0.92 }),
+        mat_lod2_walls: make('mat_lod2_walls', pComm, { color: 0xffffff, metalness: 0.22, roughness: 0.60, emitMul: 0.80, threeZone: true, hasLobby: false }),
+        mat_lod2_roof: make('mat_lod2_roof', null, { color: 0x3b4252, metalness: 0.05, roughness: 0.92 }),
+        mat_park_green: make('mat_park_green', tPark, { color: 0xbbf7d0, metalness: 0.0, roughness: 0.94, polyOffset: -1 }),
+        mat_road_minor: make('mat_road_minor', tRdMin, { color: 0xd1d5db, metalness: 0.05, roughness: 0.90, polyOffset: -2 }),
+        mat_road_major: make('mat_road_major', tRdMaj, { color: 0xe2e8f0, metalness: 0.08, roughness: 0.88, polyOffset: -3 }),
+        mat_infra_elevated: make('mat_infra_elevated', tConc, { color: 0xf8fafc, metalness: 0.06, roughness: 0.82 }),
+        mat_rooftop_accent: accentMat,
       };
       return gisMatBundle;
     }
@@ -2923,7 +2993,9 @@
           rp[idx6 + 5] = rp[idx6 + 2];
         }
         rainGeo.attributes.position.needsUpdate = true;
-        rainDrops.position.set(state.pos.x, 0, state.pos.z);
+        // Re-center rain volume on camera Y so Monsoon rain falls right around the Mini-Jet even at Alt 185m+!
+        rainDrops.position.set(camera.position.x, Math.max(0, camera.position.y - 44), camera.position.z);
+        rainMat.opacity = camera.position.y > 30 ? 0.68 : 0.48;
       }
 
       // Animate Rapid Metro train gliding seamlessly across the viaduct!
