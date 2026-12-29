@@ -1,0 +1,414 @@
+import * as THREE from 'three';
+import type { CarGroupEntry, ColliderBox, TableCollider } from '../state/types';
+import { loadRapier, type RapierModule } from './rapierLoader';
+import { createIndianVehicle } from '../living/vehicleKit';
+
+export type DriveVehicleKind = 'suv' | 'auto';
+
+export interface DriveWheelSpec {
+  id: number;
+  conn: { x: number; y: number; z: number };
+  radius: number;
+  steer: boolean;
+  drive: boolean;
+  restLen: number;
+  stiffness: number;
+  travel: number;
+}
+
+export interface DriveSpec {
+  kind: DriveVehicleKind;
+  mass: number;
+  halfExtents: { x: number; y: number; z: number };
+  comOffsetY: number;
+  maxSpeedMs: number;
+  engineForce: number;
+  brakeForce: number;
+  maxSteerLow: number;
+  maxSteerHigh: number;
+  sideFriction: number;
+  handbrakeFriction: number;
+  wheels: DriveWheelSpec[];
+}
+
+export const DRIVE_SPECS: Record<DriveVehicleKind, DriveSpec> = {
+  suv: {
+    kind: 'suv',
+    mass: 1350,
+    halfExtents: { x: 0.94, y: 0.56, z: 2.15 },
+    comOffsetY: -0.35,
+    maxSpeedMs: 29.0, // ~105 km/h
+    engineForce: 3400,
+    brakeForce: 82,
+    maxSteerLow: 0.52,
+    maxSteerHigh: 0.16,
+    sideFriction: 1.75,
+    handbrakeFriction: 0.65,
+    wheels: [
+      { id: 0, conn: { x: -0.88, y: -0.08, z:  1.36 }, radius: 0.36, steer: true,  drive: false, restLen: 0.36, stiffness: 34, travel: 0.24 },
+      { id: 1, conn: { x:  0.88, y: -0.08, z:  1.36 }, radius: 0.36, steer: true,  drive: false, restLen: 0.36, stiffness: 34, travel: 0.24 },
+      { id: 2, conn: { x: -0.88, y: -0.08, z: -1.34 }, radius: 0.36, steer: false, drive: true,  restLen: 0.36, stiffness: 34, travel: 0.24 },
+      { id: 3, conn: { x:  0.88, y: -0.08, z: -1.34 }, radius: 0.36, steer: false, drive: true,  restLen: 0.36, stiffness: 34, travel: 0.24 },
+    ],
+  },
+  auto: {
+    kind: 'auto',
+    mass: 420,
+    halfExtents: { x: 0.64, y: 0.58, z: 1.32 },
+    comOffsetY: -0.28,
+    maxSpeedMs: 15.3, // ~55 km/h
+    engineForce: 1150,
+    brakeForce: 40,
+    maxSteerLow: 0.68,
+    maxSteerHigh: 0.22,
+    sideFriction: 1.55,
+    handbrakeFriction: 0.75,
+    wheels: [
+      { id: 0, conn: { x:  0.00, y: -0.14, z:  1.05 }, radius: 0.24, steer: true,  drive: false, restLen: 0.28, stiffness: 28, travel: 0.18 },
+      { id: 1, conn: { x: -0.58, y: -0.14, z: -0.88 }, radius: 0.24, steer: false, drive: true,  restLen: 0.28, stiffness: 28, travel: 0.18 },
+      { id: 2, conn: { x:  0.58, y: -0.14, z: -0.88 }, radius: 0.24, steer: false, drive: true,  restLen: 0.28, stiffness: 28, travel: 0.18 },
+    ],
+  },
+};
+
+export interface DriveControlsInput {
+  throttle: number; // -1 (reverse/brake) .. +1 (forward)
+  steer: number;    // -1 (right) .. +1 (left)
+  handbrake: boolean;
+  turbo: boolean;
+}
+
+export interface HeadlessDriveRig {
+  kind: DriveVehicleKind;
+  spec: DriveSpec;
+  world: any;
+  chassis: any;
+  controller: any;
+  reset: (x: number, y: number, z: number, yawRad?: number) => void;
+  step: (dt: number, input: DriveControlsInput) => { speedMs: number; kmh: number; isDrifting: boolean; impactDv: number };
+}
+
+/**
+ * Creates a standalone deterministic Rapier3D DynamicRayCastVehicleController rig
+ * shared between the live browser Drive Mode and Node headless Vitest tests.
+ */
+export function createHeadlessDriveRig(
+  R: RapierModule,
+  world: any,
+  kind: DriveVehicleKind,
+  spawnX: number,
+  spawnY: number,
+  spawnZ: number,
+  yawRad = Math.PI / 2,
+): HeadlessDriveRig {
+  const spec = DRIVE_SPECS[kind];
+  const halfYaw = yawRad * 0.5;
+  const rbDesc = R.RigidBodyDesc.dynamic()
+    .setTranslation(spawnX, spawnY, spawnZ)
+    .setRotation({ x: 0, y: Math.sin(halfYaw), z: 0, w: Math.cos(halfYaw) })
+    .setLinearDamping(0.12)
+    .setAngularDamping(1.65)
+    .setCanSleep(false);
+
+  const chassis = world.createRigidBody(rbDesc);
+  const colDesc = R.ColliderDesc.cuboid(spec.halfExtents.x, spec.halfExtents.y, spec.halfExtents.z)
+    .setTranslation(0, -spec.comOffsetY * 0.25, 0)
+    .setMass(spec.mass)
+    .setFriction(0.6)
+    .setRestitution(0.05);
+  world.createCollider(colDesc, chassis);
+
+  const controller = world.createVehicleController(chassis);
+  // Three.js convention: +Y up (axis 1), +Z forward (axis 2) — Rapier 0.21 exposes this as a property setter
+  controller.setIndexForwardAxis = 2;
+
+  for (const w of spec.wheels) {
+    controller.addWheel(
+      w.conn,
+      { x: 0, y: -1, z: 0 },
+      { x: -1, y: 0, z: 0 },
+      w.restLen,
+      w.radius,
+    );
+    controller.setWheelSuspensionStiffness(w.id, w.stiffness);
+    controller.setWheelSuspensionCompression(w.id, 3.8);
+    controller.setWheelSuspensionRelaxation(w.id, 4.6);
+    controller.setWheelMaxSuspensionTravel(w.id, w.travel);
+    controller.setWheelMaxSuspensionForce(w.id, spec.mass * 24);
+    controller.setWheelFrictionSlip(w.id, 1.9);
+    controller.setWheelSideFrictionStiffness(w.id, spec.sideFriction);
+  }
+
+  let prevSpeed = 0;
+
+  const reset = (x: number, y: number, z: number, yaw = Math.PI / 2) => {
+    const hy = yaw * 0.5;
+    chassis.setTranslation({ x, y, z }, true);
+    chassis.setRotation({ x: 0, y: Math.sin(hy), z: 0, w: Math.cos(hy) }, true);
+    chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    prevSpeed = 0;
+  };
+
+  const step = (dt: number, input: DriveControlsInput) => {
+    const speedSigned = Number(controller.currentVehicleSpeed() || 0);
+    const absSpeed = Math.abs(speedSigned);
+    const speedT = Math.min(1, absSpeed / spec.maxSpeedMs);
+
+    // Speed-tapered steering angle prevents high-speed flip/spin-out on keyboard taps
+    const maxSteer = spec.maxSteerLow + (spec.maxSteerHigh - spec.maxSteerLow) * speedT;
+    const steerAngle = THREE.MathUtils.clamp(input.steer, -1, 1) * maxSteer;
+
+    // Gentle soft drag limit near top speed
+    const forceScale = input.turbo ? 1.25 : 1.0;
+    const overCap = absSpeed >= spec.maxSpeedMs * (input.turbo ? 1.12 : 1.0);
+    const wantBrake =
+      input.handbrake ||
+      (input.throttle < -0.1 && speedSigned > 1.2) ||
+      (input.throttle > 0.1 && speedSigned < -1.2);
+    const engine = wantBrake || overCap ? 0 : input.throttle * spec.engineForce * forceScale;
+    const brake = input.handbrake ? spec.brakeForce * 1.25 : wantBrake ? spec.brakeForce : 0;
+
+    for (const w of spec.wheels) {
+      if (w.steer) controller.setWheelSteering(w.id, steerAngle);
+      if (w.drive) {
+        controller.setWheelEngineForce(w.id, engine);
+      } else {
+        controller.setWheelEngineForce(w.id, 0);
+      }
+      controller.setWheelBrake(w.id, brake);
+      controller.setWheelSideFrictionStiffness(
+        w.id,
+        input.handbrake && !w.steer ? spec.handbrakeFriction : spec.sideFriction,
+      );
+    }
+
+    controller.updateVehicle(dt);
+    world.step();
+
+    const newSpeed = Math.abs(Number(controller.currentVehicleSpeed() || 0));
+    const impactDv = Math.max(0, prevSpeed - newSpeed);
+    prevSpeed = newSpeed;
+
+    return {
+      speedMs: Number(controller.currentVehicleSpeed() || 0),
+      kmh: Math.round(newSpeed * 3.6),
+      isDrifting: input.handbrake && newSpeed > 6.9,
+      impactDv,
+    };
+  };
+
+  return { kind, spec, world, chassis, controller, reset, step };
+}
+
+export class DriveModeController {
+  private R: RapierModule | null = null;
+  private world: any = null;
+  private rig: HeadlessDriveRig | null = null;
+  private aiBodies: Array<{ car: CarGroupEntry; body: any }> = [];
+  private visualRoot = new THREE.Group();
+  private visualEntry: CarGroupEntry | null = null;
+  private steerPivots: THREE.Object3D[] = [];
+  private accumulator = 0;
+  private smoothSteer = 0;
+  private ready = false;
+  private loading = false;
+  private activeKind: DriveVehicleKind = 'suv';
+  private scene: THREE.Scene;
+
+  public kmh = 0;
+  public isDrifting = false;
+  public impactDv = 0;
+  public headingYaw = Math.PI / 2;
+  public position = new THREE.Vector3(-8, 1.0, 35.8);
+  public speedMs = 0;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+    this.visualRoot.visible = false;
+    this.visualRoot.name = 'PlayerDriveVehicle';
+    this.scene.add(this.visualRoot);
+  }
+
+  public isReady(): boolean {
+    return this.ready;
+  }
+
+  public isLoading(): boolean {
+    return this.loading;
+  }
+
+  public getKind(): DriveVehicleKind {
+    return this.activeKind;
+  }
+
+  public async ensureInitialized(
+    colliders: ColliderBox[],
+    tableColliders: TableCollider[],
+    carGroups: CarGroupEntry[],
+  ): Promise<void> {
+    if (this.ready) return;
+    if (this.loading) {
+      while (this.loading) await new Promise((r) => setTimeout(r, 40));
+      return;
+    }
+    this.loading = true;
+    try {
+      const R = await loadRapier();
+      this.R = R;
+      this.world = new R.World({ x: 0, y: -9.81, z: 0 });
+
+      // Wide ground slab covering the entire 12 km² road network
+      const groundBody = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+      this.world.createCollider(
+        R.ColliderDesc.cuboid(2000, 0.5, 2000).setTranslation(0, -0.5, 0).setFriction(0.95),
+        groundBody,
+      );
+
+      // Register existing hero building AABBs (bounded cleanly < 250 active static bodies)
+      let staticCount = 0;
+      for (const c of colliders) {
+        if (staticCount >= 180) break;
+        const hx = Math.max(0.4, (c.maxX - c.minX) * 0.5);
+        const hz = Math.max(0.4, (c.maxZ - c.minZ) * 0.5);
+        const hy = Math.max(2.0, ((c.maxY ?? 24) - (c.minY ?? 0)) * 0.5);
+        const cx = (c.minX + c.maxX) * 0.5;
+        const cz = (c.minZ + c.maxZ) * 0.5;
+        const cy = (c.minY ?? 0) + hy;
+        this.world.createCollider(
+          R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx, cy, cz),
+          groundBody,
+        );
+        staticCount++;
+      }
+      for (const tc of tableColliders) {
+        this.world.createCollider(
+          R.ColliderDesc.cylinder(0.65, tc.r * 0.9).setTranslation(tc.x, 0.65, tc.z),
+          groundBody,
+        );
+      }
+
+      // Register NH-48 AI vehicles as kinematic position-based bodies for real bump physics
+      this.aiBodies = carGroups.map((car) => {
+        const bx = car.homeX + car.group.position.x;
+        const rb = this.world.createRigidBody(
+          R.RigidBodyDesc.kinematicPositionBased().setTranslation(bx, 0.72, car.laneZ),
+        );
+        this.world.createCollider(
+          R.ColliderDesc.cuboid(Math.max(0.4, car.halfLen), 0.68, Math.max(0.3, car.halfWid)),
+          rb,
+        );
+        return { car, body: rb };
+      });
+
+      this.spawnVehicle(this.activeKind, -8, 1.15, 35.8, Math.PI / 2);
+      this.ready = true;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  public spawnVehicle(kind: DriveVehicleKind, x: number, y: number, z: number, yaw = Math.PI / 2): void {
+    if (!this.R || !this.world) return;
+    this.activeKind = kind;
+
+    if (this.rig) {
+      try { this.world.removeRigidBody(this.rig.chassis); } catch { /* noop */ }
+      this.rig = null;
+    }
+    while (this.visualRoot.children.length > 0) {
+      this.visualRoot.remove(this.visualRoot.children[0]);
+    }
+    this.steerPivots = [];
+
+    this.rig = createHeadlessDriveRig(this.R, this.world, kind, x, y, z, yaw);
+
+    // Build matching procedural MIT vehicle (+X local -> rotate -90 deg Y so local forward aligns to +Z!)
+    const entry = createIndianVehicle(kind, 0, 0, 1, kind === 'suv' ? 0x0284c7 : 0x0b7a3b);
+    entry.group.position.set(0, -0.52, 0);
+    entry.group.rotation.y = -Math.PI / 2;
+    this.visualRoot.add(entry.group);
+    this.visualEntry = entry;
+    this.accumulator = 0;
+    this.smoothSteer = 0;
+  }
+
+  public setVisible(v: boolean): void {
+    this.visualRoot.visible = v;
+  }
+
+  public resetOnNh48(): void {
+    if (!this.rig) return;
+    this.rig.reset(-8, 1.15, 35.8, Math.PI / 2);
+    this.smoothSteer = 0;
+  }
+
+  public toggleVehicleKind(): DriveVehicleKind {
+    const next: DriveVehicleKind = this.activeKind === 'suv' ? 'auto' : 'suv';
+    this.spawnVehicle(next, this.position.x, Math.max(1.15, this.position.y + 0.4), this.position.z, this.headingYaw);
+    return next;
+  }
+
+  public update(
+    dt: number,
+    throttle: number,
+    steerInput: number,
+    handbrake: boolean,
+    turbo: boolean,
+  ): void {
+    if (!this.ready || !this.rig) return;
+
+    const clampedDt = Math.min(dt, 0.05);
+    this.smoothSteer += (steerInput - this.smoothSteer) * (1 - Math.exp(-9.5 * clampedDt));
+    this.accumulator += clampedDt;
+
+    // Sync AI NH-48 kinematic bodies before stepping
+    for (const ab of this.aiBodies) {
+      const wx = ab.car.homeX + ab.car.group.position.x;
+      ab.body.setNextKinematicTranslation({ x: wx, y: 0.72, z: ab.car.laneZ });
+    }
+
+    const FIXED_DT = 1 / 60;
+    let substeps = 0;
+    let lastRes = { speedMs: this.speedMs, kmh: this.kmh, isDrifting: false, impactDv: 0 };
+    while (this.accumulator >= FIXED_DT && substeps < 3) {
+      lastRes = this.rig.step(FIXED_DT, {
+        throttle,
+        steer: this.smoothSteer,
+        handbrake,
+        turbo,
+      });
+      this.accumulator -= FIXED_DT;
+      substeps++;
+    }
+
+    this.speedMs = lastRes.speedMs;
+    this.kmh = lastRes.kmh;
+    this.isDrifting = lastRes.isDrifting;
+    this.impactDv = lastRes.impactDv;
+
+    const t = this.rig.chassis.translation();
+    const q = this.rig.chassis.rotation();
+    this.visualRoot.position.set(t.x, t.y, t.z);
+    this.visualRoot.quaternion.set(q.x, q.y, q.z, q.w);
+    this.position.set(t.x, t.y, t.z);
+
+    // Derive world heading yaw cleanly from local +Z vector
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.visualRoot.quaternion);
+    this.headingYaw = Math.atan2(fwd.x, fwd.z);
+
+    // Spin visual wheels upright (matches Blender +90 deg X wheel cylinder -> local Y spin)
+    if (this.visualEntry) {
+      const dDist = this.speedMs * clampedDt;
+      for (const wm of this.visualEntry.wheelMeshes) {
+        wm.mesh.rotateY(-dDist / wm.radius);
+      }
+      const braking = handbrake || (throttle < -0.1 && this.speedMs > 1.0);
+      for (const tm of this.visualEntry.tailMeshes) {
+        if (tm.material && 'emissiveIntensity' in tm.material) {
+          (tm.material as THREE.MeshStandardMaterial).emissiveIntensity = braking ? 3.4 : 1.7;
+        }
+      }
+    }
+  }
+}

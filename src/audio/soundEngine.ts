@@ -211,6 +211,49 @@ function initSfxGraph() {
   jo.connect(jlp); jlp.connect(sfxState.jetGain); sfxState.jetGain.connect(sfxState.gain);
   jo.start();
   sfxState.jetOsc = jo;
+
+  // Procedural Drive Mode engine hum (SUV smooth low purr vs Auto-Rickshaw 2-stroke buzz) + tire screech
+  const eo = audioCtx.createOscillator();
+  eo.type = 'sawtooth'; eo.frequency.value = 62;
+  const elp = audioCtx.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 260; elp.Q.value = 2.0;
+  sfxState.engGain = audioCtx.createGain(); sfxState.engGain.gain.value = 0.0;
+  eo.connect(elp); elp.connect(sfxState.engGain); sfxState.engGain.connect(sfxState.gain);
+  eo.start();
+  sfxState.engOsc = eo;
+  sfxState.engFilter = elp;
+
+  const screech = makeLoop('bandpass', 1850, 4.5, 0.0);
+  sfxState.screechGain = screech.g;
+}
+export function updateDriveAudio(active: boolean, kmh: number, isAuto: boolean, throttle: number, isDrifting: boolean): void {
+  if (!sfxState.enabled || !audioCtx || !sfxState.engGain || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  if (!active) {
+    sfxState.engGain.gain.setTargetAtTime(0.0, t, 0.12);
+    if (sfxState.screechGain) sfxState.screechGain.gain.setTargetAtTime(0.0, t, 0.08);
+    return;
+  }
+  const speedK = Math.min(1, kmh / (isAuto ? 55 : 105));
+  const baseHz = isAuto ? 86 : 52;
+  const topHz = isAuto ? 215 : 148;
+  const thrBoost = Math.abs(throttle) > 0.1 ? 1.12 : 1.0;
+  sfxState.engOsc.frequency.setTargetAtTime((baseHz + (topHz - baseHz) * speedK) * thrBoost, t, 0.09);
+  sfxState.engFilter.frequency.setTargetAtTime((isAuto ? 320 : 180) + speedK * 360, t, 0.1);
+  sfxState.engGain.gain.setTargetAtTime(0.055 + speedK * 0.065 + (Math.abs(throttle) > 0.1 ? 0.025 : 0), t, 0.1);
+  if (sfxState.screechGain) sfxState.screechGain.gain.setTargetAtTime(isDrifting ? 0.16 : 0.0, t, 0.06);
+}
+export function playDriveImpact(dv: number): void {
+  if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running' || dv < 4.0) return;
+  const k = Math.min(1, dv / 16);
+  const now = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(125, now);
+  o.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+  g.gain.setValueAtTime(0.24 * k, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  o.connect(g); g.connect(sfxState.gain);
+  o.start(now); o.stop(now + 0.24);
 }
 export type HornProfile = 'auto' | 'bus' | 'bike' | 'car';
 
