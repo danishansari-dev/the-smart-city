@@ -557,7 +557,9 @@ def main() -> None:
                 rec["area_m2"] = 392.0
                 rec["sign_yaw_deg"] = road_facing_yaw_deg(best_p.x, best_p.y)
                 rec["show_sign"] = bool(c["show_sign"])
-                rec["fly_offset_m"] = [95.0, 48.0, 95.0]
+                # Approach perpendicular to the station signboard so 'M <STATION>' always faces the player!
+                yr = math.radians(rec["sign_yaw_deg"])
+                rec["fly_offset_m"] = [round(math.sin(yr) * 78.0, 1), 36.0, round(math.cos(yr) * 78.0, 1)]
                 rec["match_note"] = f"metro_viaduct_snap={best_d:.1f}m"
 
         elif mt == "flyover_snap":

@@ -392,9 +392,9 @@
       "accent_hex": "#38bdf8",
       "context_note": "Rapid Metro Line 1 loop station \u00b7 Ambience / Cyber City link",
       "fly_offset_m": [
-        95.0,
-        48.0,
-        95.0
+        -65.2,
+        36.0,
+        -42.8
       ],
       "sign_base_y": 10.6,
       "strut_base_y": 9.75,
@@ -428,9 +428,9 @@
       "accent_hex": "#38bdf8",
       "context_note": "Rapid Metro Line 1 loop station \u00b7 DLF Phase 2/3 corridor",
       "fly_offset_m": [
-        95.0,
-        48.0,
-        95.0
+        70.9,
+        36.0,
+        32.5
       ],
       "sign_base_y": 10.6,
       "strut_base_y": 9.75,
@@ -464,9 +464,9 @@
       "accent_hex": "#38bdf8",
       "context_note": "Rapid Metro Line 1 loop station \u00b7 DLF Phase 3",
       "fly_offset_m": [
-        95.0,
-        48.0,
-        95.0
+        -70.9,
+        36.0,
+        -32.5
       ],
       "sign_base_y": 10.6,
       "strut_base_y": 9.75,
@@ -534,9 +534,9 @@
       "accent_hex": "#38bdf8",
       "context_note": "Rapid Metro Line 1 loop station \u00b7 DLF Phase 2 / MG Road link",
       "fly_offset_m": [
-        95.0,
-        48.0,
-        95.0
+        -43.5,
+        36.0,
+        64.7
       ],
       "sign_base_y": 10.6,
       "strut_base_y": 9.75,
