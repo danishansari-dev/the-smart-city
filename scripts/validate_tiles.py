@@ -159,6 +159,52 @@ def main() -> int:
         check_node(ts.get("root", {}), "root")
         print(f"  OK tileset.json (OGC 3D Tiles 1.1): {len(ts.get('root', {}).get('children', []))} tiles checked")
 
+    # Validate Step 3C ring-wide scatter & foliage prototype kit when present
+    env_json_path = manifest_path.parent / "env_scatter.json"
+    if env_json_path.exists():
+        es_bytes = env_json_path.stat().st_size
+        if es_bytes > 220 * 1024:
+            errors.append(f"env_scatter.json: size {es_bytes/1024:.1f} KB exceeds 220 KB cap")
+        es = json.loads(env_json_path.read_text(encoding="utf-8"))
+        for key in ("trees", "lamps", "beacons"):
+            arr = es.get(key, [])
+            if not isinstance(arr, list):
+                errors.append(f"env_scatter.json: {key} must be a list")
+                continue
+            for item in arr:
+                if any(not math.isfinite(float(v)) for v in item):
+                    errors.append(f"env_scatter.json: non-finite value in {key}")
+                    break
+        if len(es.get("trees", [])) > 2400:
+            errors.append(f"env_scatter.json: trees={len(es['trees'])} exceeds 2400 cap")
+        if len(es.get("lamps", [])) > 1800:
+            errors.append(f"env_scatter.json: lamps={len(es['lamps'])} exceeds 1800 cap")
+        print(
+            f"  OK env_scatter.json: {es_bytes/1024:.1f} KB | "
+            f"trees={len(es.get('trees', []))} | lamps={len(es.get('lamps', []))} | beacons={len(es.get('beacons', []))}"
+        )
+
+    foliage_glb_path = manifest_path.parent / "assets" / "foliage_kit.glb"
+    if foliage_glb_path.exists():
+        f_raw = foliage_glb_path.read_bytes()
+        if len(f_raw) > 35 * 1024:
+            errors.append(f"foliage_kit.glb: size {len(f_raw)/1024:.1f} KB exceeds 35 KB cap")
+        fjlen = struct.unpack("<I", f_raw[12:16])[0]
+        fgltf = json.loads(f_raw[20 : 20 + fjlen].decode("utf-8"))
+        fmeshes = fgltf.get("meshes", [])
+        if len(fmeshes) != 3:
+            errors.append(f"foliage_kit.glb: expected 3 prototype meshes, got {len(fmeshes)}")
+        for fm in fmeshes:
+            for p in fm.get("primitives", []):
+                attrs = set(p.get("attributes", {}).keys())
+                if not {"POSITION", "NORMAL"}.issubset(attrs):
+                    errors.append(f"foliage_kit.glb: {fm.get('name')} missing POSITION/NORMAL")
+                pos = fgltf["accessors"][p["attributes"]["POSITION"]]
+                for v in (*pos.get("min", []), *pos.get("max", [])):
+                    if not math.isfinite(v):
+                        errors.append(f"foliage_kit.glb: NaN/inf in {fm.get('name')}")
+        print(f"  OK assets/foliage_kit.glb: {len(f_raw)/1024:.1f} KB | meshes={len(fmeshes)}")
+
     # Verify zero generated tiles intersect any exclude_tile restricted zone (India 2021 Geospatial Guidelines)
     rz_path = root / "data" / "restricted_zones.geojson"
     if rz_path.exists():

@@ -33,7 +33,7 @@ LOD1_MATS = {
     "residential":         ((0.94, 0.92, 0.90, 1.0), 0.02, 0.84),
     "utility_low":         ((0.84, 0.84, 0.82, 1.0), 0.00, 0.90),
     "roof_cap":            ((0.20, 0.21, 0.23, 1.0), 0.00, 0.92),
-    "park_green":          ((0.26, 0.50, 0.24, 1.0), 0.00, 0.94),
+    "park_green":          ((0.92, 0.94, 0.90, 1.0), 0.00, 0.95),
     "road_minor":          ((0.24, 0.24, 0.26, 1.0), 0.00, 0.88),
     "road_major":          ((0.14, 0.14, 0.17, 1.0), 0.00, 0.86),
     "infra_elevated":      ((0.68, 0.68, 0.66, 1.0), 0.05, 0.82),
@@ -84,7 +84,7 @@ CROWN_LED_PALETTE = [
 LOD2_MATS = {
     "lod2_walls": ((1.0, 1.0, 1.0, 1.0), 0.15, 0.72),  # Base tone driven by COLOR_0
     "lod2_roof":  ((0.18, 0.18, 0.19, 1.0), 0.00, 0.92),
-    "park_green": ((0.20, 0.42, 0.19, 1.0), 0.00, 0.94),
+    "park_green": ((0.90, 0.92, 0.88, 1.0), 0.00, 0.95),
     "road_major": ((0.13, 0.13, 0.15, 1.0), 0.00, 0.86),
 }
 
@@ -110,6 +110,21 @@ def parse_args() -> argparse.Namespace:
 
 def clear_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+# Varied muted North-Indian ground turf palette (avoids neon flat-green sheets)
+PARK_PALETTE = [
+    (0.21, 0.34, 0.18),  # Deep shaded olive
+    (0.26, 0.40, 0.21),  # Monsoon grass
+    (0.36, 0.41, 0.24),  # Warm winter sage
+    (0.40, 0.42, 0.29),  # Subtle dusty lawn
+]
+
+
+def park_vcol(seed: str) -> tuple[float, float, float, float]:
+    h = hashlib.md5(seed.encode("utf-8")).digest()
+    base = PARK_PALETTE[h[0] % len(PARK_PALETTE)]
+    return building_vcol(seed + ":v", base)
 
 
 def make_pbr_mat(name: str, rgba: tuple, metallic: float, roughness: float, use_vcol: bool = True) -> bpy.types.Material:
@@ -459,7 +474,7 @@ def build_lod(tile_data: dict, lod: int, out_path: Path) -> None:
             ring = [(x - hp, y - hp), (x + hp, y - hp), (x + hp, y + hp), (x - hp, y + hp)]
             add_wall_strip(bm_i, uv_i, col_i, ring, -0.5, z_top, vcol)
 
-    add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: building_vcol(f"{tile_id}:pk:{i}", (0.95, 1.0, 0.90)))
+    add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: park_vcol(f"{tile_id}:pk:{i}"))
     if lod == 1:
         add_flat_layer("road_minor", infra.get("minor_roads", []), 0.09, lambda _: (0.95, 0.95, 0.97, 1.0))
     add_flat_layer("road_major", infra.get("major_roads", []), 0.16, lambda _: (0.92, 0.92, 0.95, 1.0))
