@@ -14,6 +14,7 @@ mkdirSync(dist, { recursive: true });
 // preview/cybercity.opt.glb has been promoted to root cybercity.glb so dist/ avoids duplicate uploads.
 const entries = [
   { src: 'cybercity.glb', dest: 'cybercity.glb' },
+  { src: 'assets', dest: 'assets' },
   { src: 'tiles', dest: 'tiles' },
   {
     src: 'data',
@@ -35,4 +36,4 @@ for (const entry of entries) {
   });
 }
 
-console.log('[copy-static] Copied cybercity.glb, preview/, tiles/, data/ -> dist/');
+console.log('[copy-static] Copied cybercity.glb, assets/, tiles/, data/ -> dist/');

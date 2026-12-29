@@ -106,6 +106,6 @@ jobs:
       - name: Vite production build
         run: npm run build
 
-      - name: Verify Rapier chunk is strictly lazy-loaded (not preloaded in index.html)
+      - name: Verify Rapier chunk is strictly lazy-loaded & human_rig.glb packaged
         run: |
-          node -e "const fs=require('fs');const h=fs.readFileSync('dist/index.html','utf8').toLowerCase();if(/modulepreload[^>]*rapier/.test(h)){throw new Error('Rapier chunk must not be modulepreloaded in index.html');}console.log('OK: Rapier chunk strictly lazy-loaded');"
+          node -e "const fs=require('fs');const h=fs.readFileSync('dist/index.html','utf8').toLowerCase();if(/modulepreload[^>]*rapier/.test(h)){throw new Error('Rapier chunk must not be modulepreloaded in index.html');}const p='dist/assets/human_rig.glb';if(!fs.existsSync(p)){throw new Error('Missing dist/assets/human_rig.glb');}const sz=fs.statSync(p).size;if(sz>250*1024){throw new Error('human_rig.glb exceeds 250 KB: '+sz);}console.log('OK: Rapier strictly lazy-loaded; human_rig.glb '+(sz/1024).toFixed(1)+' KB');"

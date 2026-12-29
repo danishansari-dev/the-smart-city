@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { livingState, metroGroup } from '../state/appState';
 import { scene } from '../scene/renderer';
 import { makeHeadlightConeTex, makeSoftDotTex, makeTaperedTrailTex } from '../scene/shaders';
+import {
+  type HumanRigInstance,
+  createHumanRigInstance,
+  loadHumanRigTemplate,
+  pickWardrobePalette,
+} from './humanRig';
 
 // Build stylized animated 3rd-person Explorer Character
 function createExplorerCharacter() {
@@ -67,7 +73,7 @@ function createExplorerCharacter() {
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
-  return { root, body, legL, legR, armL, armR };
+  return { root, body, legL, legR, armL, armR, rig: null as HumanRigInstance | null };
 }
 
 export const player = createExplorerCharacter();
@@ -440,3 +446,64 @@ metroBeamMesh.rotation.y = Math.PI / 2;
 metroGroup.add(metroBeamMesh);
 livingState.metroBeamMat = metroBeamMat;
 livingState.metroBeamMesh = metroBeamMesh;
+
+let _humanRigsStarted = false;
+
+/**
+ * Progressively upgrades the player avatar, 18 Yuka walkers, and seated cafe diners
+ * from procedural box primitives to the single-draw-call MIT rigged humanoid GLB.
+ * Falls back silently to the existing procedural meshes if the GLB cannot load.
+ */
+export async function initHumanRigs(): Promise<void> {
+  if (_humanRigsStarted) return;
+  _humanRigsStarted = true;
+  const template = await loadHumanRigTemplate('./assets/human_rig.glb');
+  if (!template) return;
+
+  // Player avatar (cyber-teal streetwear + ground shadow casting)
+  const playerRig = createHumanRigInstance(
+    template,
+    pickWardrobePalette(0, 0x0e7490),
+    'Idle',
+    { castShadow: true },
+  );
+  player.root.add(playerRig.root);
+  player.body.visible = false;
+  player.rig = playerRig;
+
+  const hideFallbackLimbs = (group: THREE.Group) => {
+    for (const child of group.children) {
+      // Preserve the flat contact shadow disc directly on the ground
+      if (child instanceof THREE.Mesh && child.geometry === npcShadowGeo) continue;
+      child.visible = false;
+    }
+  };
+
+  // Walking CyberHub pedestrians (pooled 12 Gurugram streetwear materials + desynced phases)
+  for (let i = 0; i < npcs.length; i++) {
+    const n = npcs[i];
+    const rig = createHumanRigInstance(
+      template,
+      pickWardrobePalette(i + 1, npcPalette[i % npcPalette.length]),
+      'Walk',
+      { poolIndex: i, phaseSeed: i + 1 },
+    );
+    hideFallbackLimbs(n.g);
+    n.g.add(rig.root);
+    n.rig = rig;
+  }
+
+  // Seated cafe diners playing the grounded Sit clip (pooled materials + desynced phases)
+  for (let i = 0; i < diners.length; i++) {
+    const d = diners[i];
+    const rig = createHumanRigInstance(
+      template,
+      pickWardrobePalette(i + 20, npcPalette[(i + 3) % npcPalette.length]),
+      'Sit',
+      { poolIndex: i + 5, phaseSeed: i + 21 },
+    );
+    hideFallbackLimbs(d.g);
+    d.g.add(rig.root);
+    d.rig = rig;
+  }
+}

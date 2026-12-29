@@ -19,9 +19,10 @@ import {
 } from './audio/soundEngine';
 import {
   BIRD_COUNT, DUST_COUNT, TRAIL_COUNT, birdCol, birdDummy, birdGeo, birdMesh, birdWingData, birds,
-  diners, dustPool, dustPuffMesh, fxDummy, npcs, player, spawnDustBurst, tableColliders,
+  diners, dustPool, dustPuffMesh, fxDummy, initHumanRigs, npcs, player, spawnDustBurst, tableColliders,
   trailMesh, trailPool,
 } from './living/npcs';
+import { resolveHumanClip } from './living/humanRig';
 import { plane } from './player/planeController';
 import { resolveCollisions } from './player/walkController';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
@@ -309,11 +310,18 @@ function animate() {
     livingState.squashY += (1.0 - livingState.squashY) * (1 - Math.exp(-14 * dt));
     livingState.camDipY += (0.0 - livingState.camDipY) * (1 - Math.exp(-12 * dt));
 
-    // Animate character limbs & subtle bob
+    // Animate character rig (crossfade SkinnedMesh GLB when loaded, procedural limbs fallback)
     player.root.position.copy(state.pos);
     player.root.rotation.y = state.charYaw;
     player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
-    if (moving && state.onGround) {
+    if (player.rig) {
+      const pClip = resolveHumanClip({
+        speedMs: moving ? speed : 0,
+        onGround: state.onGround,
+      });
+      player.rig.setClip(pClip, pClip === 'Jump' ? 0.12 : 0.20);
+      player.rig.update(dt, 0);
+    } else if (moving && state.onGround) {
       const swing = Math.sin(state.walkPhase) * (running ? 0.85 : 0.55);
       player.legL.rotation.x = swing;
       player.legR.rotation.x = -swing;
@@ -493,26 +501,50 @@ function animate() {
     n.curYaw += yawDelta * (1 - Math.exp(-5.0 * dt));
     n.g.rotation.y = n.curYaw;
 
-    const stride = nowT * 7.2 + n.phase;
-    const sw = Math.sin(stride) * (n.waveTimer > 0 ? 0.1 : 0.48);
-    n.legL.rotation.x = sw;
-    n.legR.rotation.x = -sw;
-    n.g.position.y = n.path.y + Math.abs(Math.sin(stride)) * 0.055 * speedMul;
-    n.g.rotation.z = Math.sin(stride) * 0.035 * speedMul;
-    if (n.waveTimer > 0) {
-      n.armR.rotation.x = 2.65;
-      n.armR.rotation.z = -0.35 + Math.sin(nowT * 13.0) * 0.35;
-      n.armL.rotation.x = 0.0;
-    } else if (n.pose === 'walk') {
-      n.armR.rotation.z = 0;
-      n.armL.rotation.x = -sw * 0.72;
-      n.armR.rotation.x = sw * 0.72;
+    if (n.rig) {
+      n.g.position.y = n.path.y;
+      n.g.rotation.z = 0;
+      const nClip = resolveHumanClip({
+        speedMs: n.speedM * speedMul,
+        onGround: true,
+        waving: n.waveTimer > 0,
+      });
+      n.rig.setClip(nClip, 0.22);
+      // Subtle head glance toward nearby walking player (+-35 deg clamp inside HumanRig)
+      if (!state.planeMode && distP < 5.5) {
+        const toPlayerYaw = Math.atan2(-(state.pos.x - n.hx), -(state.pos.z - n.hz));
+        const headRel = Math.atan2(Math.sin(toPlayerYaw - n.curYaw), Math.cos(toPlayerYaw - n.curYaw));
+        n.rig.setHeadLookYaw(headRel);
+      } else {
+        n.rig.setHeadLookYaw(0);
+      }
+      const distCam = Math.hypot(n.hx - camera.position.x, n.hz - camera.position.z);
+      n.rig.update(dt, distCam);
+    } else {
+      const stride = nowT * 7.2 + n.phase;
+      const sw = Math.sin(stride) * (n.waveTimer > 0 ? 0.1 : 0.48);
+      n.legL.rotation.x = sw;
+      n.legR.rotation.x = -sw;
+      n.g.position.y = n.path.y + Math.abs(Math.sin(stride)) * 0.055 * speedMul;
+      n.g.rotation.z = Math.sin(stride) * 0.035 * speedMul;
+      if (n.waveTimer > 0) {
+        n.armR.rotation.x = 2.65;
+        n.armR.rotation.z = -0.35 + Math.sin(nowT * 13.0) * 0.35;
+        n.armL.rotation.x = 0.0;
+      } else if (n.pose === 'walk') {
+        n.armR.rotation.z = 0;
+        n.armL.rotation.x = -sw * 0.72;
+        n.armR.rotation.x = sw * 0.72;
+      }
     }
   }
   updateYukaCrowd(dt, state.pos.x, state.pos.z, !state.planeMode && state.pos.y < 2.2);
-  // Natural forward eating motion for seated café guests!
+  // Seated cafe guests (rigged Sit clip with distance throttling, procedural fallback eat swing)
   for (const d of diners) {
-    if (d.pose === 'eat') {
+    if (d.rig) {
+      const dCam = Math.hypot(d.g.position.x - camera.position.x, d.g.position.z - camera.position.z);
+      d.rig.update(dt, dCam);
+    } else if (d.pose === 'eat') {
       d.armR.rotation.x = 1.18 + Math.sin(nowT * 2.1 + d.phase) * 0.32;
     }
   }
@@ -728,4 +760,5 @@ function animate() {
 initHeroLoader();
 initGisStreamer(() => {});
 initYukaCrowd(npcs, tableColliders);
+void initHumanRigs();
 animate();

@@ -301,6 +301,77 @@ def main() -> int:
                     errors.append(f"RESTRICTED TILE LEAK: {t['id']} intersects {zid}")
         print(f"  OK restricted_zones.geojson: {len(excl_zones)} exclude_tile zones verified, 0 leaks in manifest")
 
+    # Validate original MIT rigged humanoid (assets/human_rig.glb) when present
+    human_glb_path = root / "assets" / "human_rig.glb"
+    if human_glb_path.exists():
+        h_raw = human_glb_path.read_bytes()
+        if len(h_raw) > 250 * 1024:
+            errors.append(f"assets/human_rig.glb: size {len(h_raw)/1024:.1f} KB exceeds 250 KB cap")
+        hjlen = struct.unpack("<I", h_raw[12:16])[0]
+        hgltf = json.loads(h_raw[20 : 20 + hjlen].decode("utf-8"))
+        hskins = hgltf.get("skins", [])
+        if len(hskins) != 1 or len(hskins[0].get("joints", [])) < 15:
+            errors.append(f"assets/human_rig.glb: expected 1 skin with >=15 joints, got {len(hskins)}")
+        hmeshes = hgltf.get("meshes", [])
+        hprims = sum(len(m.get("primitives", [])) for m in hmeshes)
+        if hprims != 1:
+            errors.append(f"assets/human_rig.glb: expected 1 primitive for 1-draw-call rendering, got {hprims}")
+        req_clips = {"Idle", "Walk", "Jog", "Sprint", "Jump", "Wave", "Sit"}
+        got_clips = {a.get("name", "") for a in hgltf.get("animations", [])}
+        missing_clips = sorted(req_clips - got_clips)
+        if missing_clips:
+            errors.append(f"assets/human_rig.glb: missing clips {missing_clips}")
+        hpos = hgltf["accessors"][hmeshes[0]["primitives"][0]["attributes"]["POSITION"]]
+        hmin, hmax = hpos.get("min", [0, 0, 0]), hpos.get("max", [0, 0, 0])
+        if any(not math.isfinite(float(v)) for v in (*hmin, *hmax)):
+            errors.append("assets/human_rig.glb: NaN/inf vertex bounds")
+        h_height = float(hmax[1]) - float(hmin[1])
+        if not (1.55 <= h_height <= 1.90):
+            errors.append(f"assets/human_rig.glb: height {h_height:.3f} m outside [1.55, 1.90]")
+        if abs(float(hmin[1])) > 0.05:
+            errors.append(f"assets/human_rig.glb: feet minY={hmin[1]:.3f} m not near ground 0.0")
+        # Enforce zero horizontal root drift on Hips across all locomotion/idle/sit clips
+        hbin_start = 20 + hjlen + 8
+        for anim in hgltf.get("animations", []):
+            aname = anim.get("name", "")
+            if aname not in ("Idle", "Walk", "Jog", "Sprint", "Sit"):
+                continue
+            for ch in anim.get("channels", []):
+                if ch["target"]["path"] != "translation":
+                    continue
+                if hgltf["nodes"][ch["target"]["node"]].get("name") != "Hips":
+                    continue
+                acc = hgltf["accessors"][anim["samplers"][ch["sampler"]]["output"]]
+                bv = hgltf["bufferViews"][acc["bufferView"]]
+                off = hbin_start + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+                pts = [struct.unpack_from("<3f", h_raw, off + i * 12) for i in range(acc["count"])]
+                dx = max(p[0] for p in pts) - min(p[0] for p in pts)
+                dy = max(p[1] for p in pts) - min(p[1] for p in pts)
+                dz = max(p[2] for p in pts) - min(p[2] for p in pts)
+                if dx > 0.01 or dz > 0.01:
+                    errors.append(f"assets/human_rig.glb: {aname} Hips horizontal drift dx={dx:.4f} dz={dz:.4f}")
+                if aname in ("Walk", "Sprint") and dy <= 0.005:
+                    errors.append(f"assets/human_rig.glb: {aname} missing vertical bounce dy={dy:.4f}")
+                if aname == "Sit" and max(p[1] for p in pts) > 0.65:
+                    errors.append(f"assets/human_rig.glb: Sit Hips not dropped (maxY={max(p[1] for p in pts):.3f})")
+        # Verify WEIGHTS_0 rows normalize cleanly to 1.0 (protects against corrupted skinning weights)
+        w_acc_idx = hmeshes[0]["primitives"][0]["attributes"].get("WEIGHTS_0")
+        if w_acc_idx is not None:
+            w_acc = hgltf["accessors"][w_acc_idx]
+            w_bv = hgltf["bufferViews"][w_acc["bufferView"]]
+            w_off = hbin_start + w_bv.get("byteOffset", 0) + w_acc.get("byteOffset", 0)
+            bad_w = 0
+            for wi in range(w_acc["count"]):
+                wsum = sum(struct.unpack_from("<4f", h_raw, w_off + wi * 16))
+                if abs(wsum - 1.0) > 0.02:
+                    bad_w += 1
+            if bad_w > 0:
+                errors.append(f"assets/human_rig.glb: {bad_w} vertices have unnormalized WEIGHTS_0")
+        print(
+            f"  OK assets/human_rig.glb: {len(h_raw)/1024:.1f} KB | joints={len(hskins[0]['joints'])} | "
+            f"height={h_height:.3f}m | clips={len(got_clips & req_clips)}/7"
+        )
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:
