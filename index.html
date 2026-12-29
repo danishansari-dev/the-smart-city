@@ -73,6 +73,12 @@
       background: rgba(11, 16, 30, 0.86); border: 1px solid rgba(148, 163, 184, 0.2);
       font-size: 11px; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     }
+    .controls-wrap { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+    .btn-help-close {
+      cursor: pointer; border: none; background: transparent; color: #94a3b8;
+      font-size: 15px; line-height: 1; padding: 0 2px; margin-left: 2px;
+    }
+    .btn-help-close:hover { color: #fff; }
     kbd {
       display: inline-block; padding: 2px 6px; border-radius: 5px;
       background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
@@ -178,17 +184,11 @@
   </div>
 
   <div class="hud-bottom">
-    <div class="controls-card" id="controls-bar">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span>
-      <span><kbd>Shift</kbd> Run</span>
-      <span><kbd>Space</kbd> Jump</span>
-      <span><kbd>P</kbd> Plane</span>
-      <span><kbd>Drag</kbd> Look</span>
-      <span><kbd>V</kbd> Cam</span>
+    <div class="controls-wrap">
+      <div class="controls-card" id="controls-bar"></div>
+      <button class="btn" id="btn-help-toggle" title="Toggle Controls Hint" style="padding:7px 10px;">×</button>
     </div>
     <div class="right-actions">
-      <button class="btn" id="btn-up" style="display:none;">▲ Up</button>
-      <button class="btn" id="btn-down" style="display:none;">▼ Down</button>
       <button class="btn" id="btn-music" title="Toggle Ambient Music">🔇 Music</button>
       <button class="btn" id="btn-plane">✈ Plane Mode</button>
       <button class="btn" id="btn-time">Sunset</button>
@@ -1137,21 +1137,25 @@
     };
 
     const btnPlane = document.getElementById('btn-plane');
-    const btnUp = document.getElementById('btn-up');
-    const btnDown = document.getElementById('btn-down');
     const controlsBar = document.getElementById('controls-bar');
+    const btnHelpToggle = document.getElementById('btn-help-toggle');
     const zoneDot = document.getElementById('zone-dot');
 
-    // Holdable on-screen Up/Down flight buttons for effortless altitude control
-    let holdUp = false, holdDown = false;
-    const bindHold = (el, setter) => {
-      el.addEventListener('pointerdown', (e) => { e.preventDefault(); setter(true); });
-      window.addEventListener('pointerup', () => setter(false));
-      el.addEventListener('pointerleave', () => setter(false));
-      el.addEventListener('click', (e) => { e.preventDefault(); el.blur(); });
-    };
-    bindHold(btnUp, (v) => { holdUp = v; });
-    bindHold(btnDown, (v) => { holdDown = v; });
+    function renderControlsBar() {
+      if (state.planeMode) {
+        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
+      } else {
+        controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
+      }
+    }
+    let controlsVisible = true;
+    renderControlsBar();
+    btnHelpToggle.addEventListener('click', (e) => {
+      controlsVisible = !controlsVisible;
+      controlsBar.style.display = controlsVisible ? 'flex' : 'none';
+      btnHelpToggle.textContent = controlsVisible ? '×' : '?';
+      e.currentTarget.blur();
+    });
 
     function togglePlaneMode() {
       state.planeMode = !state.planeMode;
@@ -1167,11 +1171,9 @@
         state.camDist = 11.5;
         btnPlane.textContent = '🚶 Walk Mode';
         btnPlane.classList.add('primary');
-        btnUp.style.display = 'inline-block';
-        btnDown.style.display = 'inline-block';
         zoneDot.style.background = '#f59e0b';
         zoneDot.style.boxShadow = '0 0 10px #f59e0b';
-        controlsBar.innerHTML = '<span><kbd>↑</kbd>/<kbd>↓</kbd> Up/Down</span><span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
+        renderControlsBar();
       } else {
         plane.root.visible = false;
         player.root.visible = !state.firstPerson;
@@ -1181,14 +1183,11 @@
         state.charYaw = 0;
         state.pitch = -0.04;
         state.camDist = 5.6;
-        holdUp = false; holdDown = false;
         btnPlane.textContent = '✈ Plane Mode';
         btnPlane.classList.remove('primary');
-        btnUp.style.display = 'none';
-        btnDown.style.display = 'none';
         zoneDot.style.background = '#38bdf8';
         zoneDot.style.boxShadow = '0 0 10px #38bdf8';
-        controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
+        renderControlsBar();
       }
       btnPlane.blur();
     }
@@ -1284,12 +1283,12 @@
     // Reset stuck keys & drag state on tab blur / alt-tab
     window.addEventListener('blur', () => {
       Object.keys(keys).forEach((k) => { keys[k] = false; });
-      dragging = false; holdUp = false; holdDown = false;
+      dragging = false;
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         Object.keys(keys).forEach((k) => { keys[k] = false; });
-        dragging = false; holdUp = false; holdDown = false;
+        dragging = false;
       }
     });
 
@@ -1541,9 +1540,9 @@
         const turnInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
         const turbo = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.85 : 1.0;
         const thrustInput = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-        const climbUp = holdUp || keys['ArrowUp'] || keys['KeyE'] || keys['Space'] || keys['KeyR'] || keys['PageUp'];
+        const climbUp = keys['ArrowUp'] || keys['KeyE'] || keys['Space'] || keys['KeyR'] || keys['PageUp'];
         // Avoid Ctrl+W closing the browser tab while flying!
-        const climbDown = holdDown || keys['ArrowDown'] || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['PageDown'];
+        const climbDown = keys['ArrowDown'] || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['PageDown'];
         const climbInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
 
         const expTurn = 1 - Math.exp(-9.5 * dt);
