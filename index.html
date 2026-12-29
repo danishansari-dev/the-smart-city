@@ -1197,36 +1197,48 @@
         // Reparent train parts so we can animate them smoothly
         metroParts.forEach((m) => metroGroup.attach(m));
 
-        // Reparent each car into a movable group
+        // Reparent each car into a movable group with world center & lane metadata for smart AI braking!
         Object.entries(carBuckets).forEach(([id, parts]) => {
           const g = new THREE.Group();
           scene.add(g);
           parts.forEach((p) => g.attach(p));
           const box = new THREE.Box3().setFromObject(g);
           const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
           // Blender Y = -22.5/-26.2 -> Three.js Z = +22.5/+26.2 (Westbound, -X)
           // Blender Y = -35.8/-39.5 -> Three.js Z = +35.8/+39.5 (Eastbound, +X)
           const dir = center.z < 31 ? -1 : 1;
-          carGroups.push({ group: g, dir, speed: 12 + Math.random() * 6 });
+          const baseSpeed = 11 + Math.random() * 6;
+          carGroups.push({
+            group: g, dir, baseSpeed, speed: baseSpeed,
+            laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
+          });
         });
 
-        // Solid building colliders (Three.js coordinates: x = bx, z = -by)
-        const addBoxCollider = (cx, cz, sx, sz) => {
-          colliders.push({ minX: cx - sx / 2 - 0.5, maxX: cx + sx / 2 + 0.5, minZ: cz - sz / 2 - 0.5, maxZ: cz + sz / 2 + 0.5 });
-        };
-        // CyberHub 3 pavilion wings (leave center plaza wide open!)
-        addBoxCollider(-14, -5.5, 11.4, 29.4);
-        addBoxCollider(36, -5.5, 11.4, 29.4);
-        addBoxCollider(11, -21.5, 44.4, 9.8);
-        // Gateway & Hero Towers
-        addBoxCollider(-24, -38, 22, 22);
-        addBoxCollider(12, -48, 22, 18);
-        addBoxCollider(40, -46, 20, 18);
-        addBoxCollider(68, -34, 19, 17);
-        addBoxCollider(-68, -18, 21, 18);
-        addBoxCollider(-68, -48, 23, 20);
-        addBoxCollider(68, 2, 20, 19);
-        addBoxCollider(-4, -72, 24, 19);
+        // Auto-generate EXACT physical Box3 colliders from EVERY building, tower, pillar & pavilion mesh!
+        root.updateMatrixWorld(true);
+        const SOLID_PREFIXES = [
+          'Gateway_Base', 'Gateway_Granite', 'Gateway_Hull',
+          'Bldg_', 'CyberGreen_', 'Infinity_', 'Skyline_',
+          'CH_West_Dining_Core', 'CH_East_Dining_Core', 'CH_North_Mall_Core',
+          'CH_Mall_Atrium', 'CH_Portal_Pillar', 'Skywalk_Elevator',
+        ];
+        const tmpBox = new THREE.Box3();
+        root.traverse((obj) => {
+          if (!obj.isMesh || !obj.name) return;
+          if (!SOLID_PREFIXES.some((p) => obj.name.startsWith(p))) return;
+          if (obj.name.includes('LED') || obj.name.includes('Halo') || obj.name.includes('Band') || obj.name.includes('Glow') || obj.name.includes('Sign') || obj.name.includes('Spire') || obj.name.includes('Beacon') || obj.name.includes('Pool')) return;
+          tmpBox.setFromObject(obj);
+          if (tmpBox.isEmpty()) return;
+          colliders.push({
+            minX: tmpBox.min.x - 0.55,
+            maxX: tmpBox.max.x + 0.55,
+            minZ: tmpBox.min.z - 0.55,
+            maxZ: tmpBox.max.z + 0.55,
+            maxY: tmpBox.max.y + 0.4,
+            minY: tmpBox.min.y,
+          });
+        });
 
         loadingEl.classList.add('hidden');
       },
@@ -1653,18 +1665,22 @@
     const moveDir = new THREE.Vector3();
     let metroOffset = 0;
 
-    function resolveCollisions(nx, nz) {
-      let x = THREE.MathUtils.clamp(nx, -112, 112);
-      let z = THREE.MathUtils.clamp(nz, -92, 66);
+    function resolveCollisions(nx, nz, py = 0.25, pad = 0.0) {
+      let x = THREE.MathUtils.clamp(nx, -125, 125);
+      let z = THREE.MathUtils.clamp(nz, -98, 70);
       for (const c of colliders) {
-        if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) {
-          const dl = Math.abs(x - c.minX), dr = Math.abs(c.maxX - x);
-          const dt = Math.abs(z - c.minZ), db = Math.abs(c.maxZ - z);
+        if (c.maxY !== undefined && py > c.maxY + pad) continue;
+        if (c.minY !== undefined && py + 1.5 < c.minY) continue;
+        const minX = c.minX - pad, maxX = c.maxX + pad;
+        const minZ = c.minZ - pad, maxZ = c.maxZ + pad;
+        if (x > minX && x < maxX && z > minZ && z < maxZ) {
+          const dl = Math.abs(x - minX), dr = Math.abs(maxX - x);
+          const dt = Math.abs(z - minZ), db = Math.abs(maxZ - z);
           const m = Math.min(dl, dr, dt, db);
-          if (m === dl) x = c.minX;
-          else if (m === dr) x = c.maxX;
-          else if (m === dt) z = c.minZ;
-          else z = c.maxZ;
+          if (m === dl) x = minX;
+          else if (m === dr) x = maxX;
+          else if (m === dt) z = minZ;
+          else z = maxZ;
         }
       }
       return [x, z];
@@ -1703,9 +1719,11 @@
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
-        state.pos.x = THREE.MathUtils.clamp(state.pos.x + fx * state.planeSpeed * dt, -145, 145);
-        state.pos.z = THREE.MathUtils.clamp(state.pos.z + fz * state.planeSpeed * dt, -125, 110);
-        state.pos.y = THREE.MathUtils.clamp(state.pos.y + climbInput * 34 * dt, 6, 180);
+        const nextY = THREE.MathUtils.clamp(state.pos.y + climbInput * 34 * dt, 6, 180);
+        const [px, pz] = resolveCollisions(state.pos.x + fx * state.planeSpeed * dt, state.pos.z + fz * state.planeSpeed * dt, nextY, 2.6);
+        state.pos.x = THREE.MathUtils.clamp(px, -145, 145);
+        state.pos.z = THREE.MathUtils.clamp(pz, -125, 110);
+        state.pos.y = nextY;
 
         state.planeBank += (turnInput * 0.52 - state.planeBank) * expTurn;
         state.planePitch += (climbInput * 0.36 - state.planePitch) * expClimb;
@@ -1752,7 +1770,7 @@
 
         if (moving) {
           moveDir.normalize();
-          const [nx, nz] = resolveCollisions(state.pos.x + moveDir.x * speed * dt, state.pos.z + moveDir.z * speed * dt);
+          const [nx, nz] = resolveCollisions(state.pos.x + moveDir.x * speed * dt, state.pos.z + moveDir.z * speed * dt, state.pos.y, 0.25);
           state.pos.x = nx;
           state.pos.z = nz;
           const targetYaw = Math.atan2(-moveDir.x, -moveDir.z);
@@ -1886,11 +1904,43 @@
       metroOffset = (metroOffset + dt * 14) % 240;
       metroGroup.position.x = -80 + metroOffset;
 
-      // Animate NH-48 traffic cars looping continuously!
-      for (const c of carGroups) {
+      // Smart NH-48 Traffic AI: detect pedestrian (player!) AND cars ahead, brake smoothly to full stop!
+      for (let i = 0; i < carGroups.length; i++) {
+        const c = carGroups[i];
+        const carX = c.homeX + c.group.position.x;
+        let shouldStop = false;
+
+        // 1. Stop smoothly if walking player steps in front of the car in this lane
+        if (!state.planeMode && state.pos.y < 2.2 && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 1.35)) {
+          const distAhead = (state.pos.x - carX) * c.dir;
+          if (distAhead > -0.8 && distAhead < c.halfLen + 9.5) {
+            shouldStop = true;
+          }
+          // Soft physical bumper block so player cannot pass through stopped car
+          if (Math.abs(state.pos.x - carX) < (c.halfLen + 0.65) && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 0.55)) {
+            state.pos.z += (state.pos.z >= c.laneZ ? 1 : -1) * 0.25;
+          }
+        }
+
+        // 2. Also keep safe spacing behind the car ahead in the same lane
+        if (!shouldStop) {
+          for (let j = 0; j < carGroups.length; j++) {
+            if (i === j) continue;
+            const o = carGroups[j];
+            if (o.dir !== c.dir || Math.abs(o.laneZ - c.laneZ) > 1.2) continue;
+            const otherX = o.homeX + o.group.position.x;
+            const gap = (otherX - carX) * c.dir;
+            if (gap > 0 && gap < 13.5) { shouldStop = true; break; }
+          }
+        }
+
+        const targetCarSpeed = shouldStop ? 0 : c.baseSpeed;
+        const ease = shouldStop ? 7.5 : 3.2;
+        c.speed += (targetCarSpeed - c.speed) * (1 - Math.exp(-ease * dt));
         c.group.position.x += c.dir * c.speed * dt;
-        if (c.dir > 0 && c.group.position.x > 130) c.group.position.x -= 260;
-        if (c.dir < 0 && c.group.position.x < -130) c.group.position.x += 260;
+        const worldX = c.homeX + c.group.position.x;
+        if (c.dir > 0 && worldX > 135) c.group.position.x -= 270;
+        if (c.dir < 0 && worldX < -135) c.group.position.x += 270;
       }
 
       zoneEl.textContent = state.planeMode
