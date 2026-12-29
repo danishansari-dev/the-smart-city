@@ -80,6 +80,7 @@ export interface CarGroupEntry {
   hornCooldown: number;
   blockedByPlayer: boolean;
   localFwd?: boolean;
+  hornProfile?: 'auto' | 'bus' | 'bike' | 'car';
 }
 
 export interface StationStructEntry {

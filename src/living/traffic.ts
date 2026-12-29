@@ -5,6 +5,14 @@ import { TIME_MODES } from '../scene/themes';
 import { playCarHorn } from '../audio/soundEngine';
 import { fxDummy } from './npcs';
 
+/**
+ * Minimum safe center-to-center headway distance between two vehicles in the same lane,
+ * guaranteeing >= 4.5 m bumper-to-bumper clearance even for a 10.4 m City Bus behind a Bike.
+ */
+export function computeHeadwayGap(halfLenA: number, halfLenB: number, minClearance = 4.5): number {
+  return halfLenA + halfLenB + minClearance;
+}
+
 export function updateTrafficAndStreams(dt: number, nowT: number): void {
   // Smart NH-48 Traffic AI + wheel spin + headlight cones + amber front/rear hazards + contact shadows + dynamic spill light!
   let closestCarDist = 18.0;
@@ -39,7 +47,7 @@ export function updateTrafficAndStreams(dt: number, nowT: number): void {
         if (o.dir !== c.dir || Math.abs(o.laneZ - c.laneZ) > 1.2) continue;
         const otherX = o.homeX + o.group.position.x;
         const gap = (otherX - carX) * c.dir;
-        if (gap > 0 && gap < 13.5) { shouldStop = true; break; }
+        if (gap > 0 && gap < computeHeadwayGap(c.halfLen, o.halfLen, 4.5)) { shouldStop = true; break; }
       }
     }
 
@@ -51,7 +59,7 @@ export function updateTrafficAndStreams(dt: number, nowT: number): void {
     if (blockedByPlayer && c.speed < 0.8) {
       c.blockedTimer += dt;
       if (c.blockedTimer >= 0.55 && c.hornCooldown <= 0) {
-        playCarHorn(Math.hypot(state.pos.x - carX, state.pos.z - c.laneZ));
+        playCarHorn(Math.hypot(state.pos.x - carX, state.pos.z - c.laneZ), c.hornProfile ?? 'car');
         c.hornCooldown = 4.5;
       }
     } else {
@@ -93,9 +101,10 @@ export function updateTrafficAndStreams(dt: number, nowT: number): void {
     }
     if (livingState.carConeMesh && livingState.carConeMesh.visible) {
       const cx = curCarX + c.dir * (c.halfLen + 5.2);
+      const coneWidthScale = c.hornProfile === 'bike' || c.hornProfile === 'auto' ? 0.45 : (c.hornProfile === 'bus' ? 1.28 : 1.0);
       fxDummy.position.set(cx, 0.14, c.laneZ);
       fxDummy.rotation.set(0, c.dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
-      fxDummy.scale.set(1, 1, 1);
+      fxDummy.scale.set(coneWidthScale, 1, c.hornProfile === 'bike' ? 0.78 : 1);
       fxDummy.updateMatrix();
       livingState.carConeMesh.setMatrixAt(i, fxDummy.matrix);
     }

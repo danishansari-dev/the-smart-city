@@ -212,20 +212,30 @@ function initSfxGraph() {
   jo.start();
   sfxState.jetOsc = jo;
 }
-export function playCarHorn(dist: number) {
+export type HornProfile = 'auto' | 'bus' | 'bike' | 'car';
+
+const HORN_PROFILES: Record<HornProfile, { freqs: number[]; pulses: Array<[number, number]>; bp: number; gain: number }> = {
+  car:  { freqs: [410, 515], pulses: [[0.0, 0.09], [0.15, 0.18]], bp: 920,  gain: 0.095 },
+  auto: { freqs: [620, 780], pulses: [[0.0, 0.07], [0.11, 0.08]], bp: 1250, gain: 0.085 },
+  bus:  { freqs: [210, 265], pulses: [[0.0, 0.24], [0.30, 0.22]], bp: 540,  gain: 0.125 },
+  bike: { freqs: [740],      pulses: [[0.0, 0.09]],               bp: 1480, gain: 0.075 },
+};
+
+export function playCarHorn(dist: number, profile: HornProfile = 'car') {
   if (!sfxState.enabled || !audioCtx || !sfxState.gain || audioCtx.state !== 'running') return;
   const atten = Math.min(1, 1 / (1 + Math.max(0, dist) * 0.08));
   if (atten < 0.08) return;
+  const spec = HORN_PROFILES[profile] ?? HORN_PROFILES.car;
   const now = audioCtx.currentTime;
-  [[0.0, 0.09], [0.15, 0.18]].forEach(([off, dur]) => {
-    [410, 515].forEach((hz) => {
+  spec.pulses.forEach(([off, dur]) => {
+    spec.freqs.forEach((hz) => {
       const o = audioCtx.createOscillator();
       const bp = audioCtx.createBiquadFilter();
       const g = audioCtx.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, now + off);
-      bp.type = 'bandpass'; bp.frequency.value = 920; bp.Q.value = 1.6;
+      bp.type = 'bandpass'; bp.frequency.value = spec.bp; bp.Q.value = 1.6;
       g.gain.setValueAtTime(0.001, now + off);
-      g.gain.linearRampToValueAtTime(0.095 * atten, now + off + 0.012);
+      g.gain.linearRampToValueAtTime(spec.gain * atten, now + off + 0.012);
       g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
       o.connect(bp); bp.connect(g); g.connect(sfxState.gain);
       o.start(now + off); o.stop(now + off + dur + 0.02);

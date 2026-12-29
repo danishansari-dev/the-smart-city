@@ -449,7 +449,7 @@ function animate() {
       n.armR.rotation.x = sw * 0.72;
     }
   }
-  updateYukaCrowd(dt);
+  updateYukaCrowd(dt, state.pos.x, state.pos.z, !state.planeMode && state.pos.y < 2.2);
   // Natural forward eating motion for seated café guests!
   for (const d of diners) {
     if (d.pose === 'eat') {

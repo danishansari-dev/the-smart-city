@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { CarGroupEntry, WheelRef } from '../state/types';
 
-function makeBusDestTex(label: string): THREE.CanvasTexture {
+function makeBusDestTex(label: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 48;
@@ -138,7 +139,10 @@ export function createIndianVehicle(
       ac.position.set(ax, 2.94, 0); body.add(ac);
     }
     // Glowing amber LED NCR destination header
-    const destMat = new THREE.MeshBasicMaterial({ map: makeBusDestTex('CYBER HUB · MG RD'), toneMapped: false });
+    const destTex = makeBusDestTex('CYBER HUB · MG RD');
+    const destMat = destTex
+      ? new THREE.MeshBasicMaterial({ map: destTex, toneMapped: false })
+      : new THREE.MeshBasicMaterial({ color: 0xfbbf24, toneMapped: false });
     const dest = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), destMat);
     dest.position.set(4.82, 2.52, 0); dest.rotation.y = Math.PI / 2; body.add(dest);
 
@@ -217,5 +221,6 @@ export function createIndianVehicle(
     blockedTimer: 0,
     hornCooldown: 0,
     blockedByPlayer: false,
+    hornProfile: kind === 'suv' ? 'car' : kind,
   };
 }
