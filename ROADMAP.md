@@ -1,4 +1,4 @@
-# Cyber Hub — Open Source Roadmap
+# The Smart City — Open Source Roadmap
 
 Our goal is to build the most **visually faithful, open-source 3D street & sky explorer of DLF Cyber Hub & Cyber City, Gurugram** — accessible straight in the browser with smooth open-world navigation.
 

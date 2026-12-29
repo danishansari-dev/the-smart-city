@@ -1,4 +1,4 @@
-# Contributing to Cyber Hub
+# Contributing to The Smart City
 
 Thank you for helping turn DLF Cyber City & CyberHub into a rich, community-built open-source 3D experience!
 

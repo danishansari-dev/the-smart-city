@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cyber Hub — 3D Explorer (DLF Cyber City, Gurugram)</title>
+  <title>The Smart City — DLF Cyber Hub & Cyber City 3D Explorer</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #090b14; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #eef2ff; }
@@ -139,7 +139,7 @@
 
   <div id="loading">
     <div class="spinner"></div>
-    <h1>CYBER HUB</h1>
+    <h1>THE SMART CITY</h1>
     <p id="load-status">Loading 3D city from Blender export…</p>
   </div>
 
@@ -1170,8 +1170,82 @@
     // Declare clickableMeshes before registering storefront signs or GLB meshes
     const clickableMeshes = [];
 
-    // Crisp Authentic DLF CyberHub Backlit Exterior Storefront Signs WITH OPEN / CLOSED / 24x7 status badges!
-    function addBrandSign(text, x, y, z, rotY, bgHex, accentHex, w = 6.2, h = 1.15, status = 'OPEN') {
+    // Real glass entrance doors + warm lit window-display storefront bays (exterior-only parallax look — no solid flat boxes!)
+    function makeStorefrontDisplayTexture(accentHex, isRetail = false) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      // Warm deep backlit interior room gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0.0, '#1a110a');
+      bg.addColorStop(0.45, '#3b2412');
+      bg.addColorStop(0.85, '#1f150e');
+      bg.addColorStop(1.0, '#0f0c09');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 256);
+      // Ceiling warm pendant lights
+      [96, 200, 312, 416].forEach((lx) => {
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath(); ctx.arc(lx, 42, 10, 0, Math.PI * 2); ctx.fill();
+        const glow = ctx.createRadialGradient(lx, 48, 4, lx, 78, 72);
+        glow.addColorStop(0, 'rgba(255,210,120,0.62)');
+        glow.addColorStop(1, 'rgba(255,180,80,0.0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(lx - 72, 20, 144, 150);
+      });
+      // Back shelves / bar bottles or retail rack displays
+      ctx.fillStyle = 'rgba(255, 224, 160, 0.25)';
+      if (isRetail) {
+        [60, 150, 350, 440].forEach((rx) => {
+          ctx.fillRect(rx - 28, 120, 56, 8);
+          ctx.fillStyle = accentHex;
+          ctx.globalAlpha = 0.65;
+          ctx.fillRect(rx - 22, 128, 12, 52);
+          ctx.fillRect(rx - 4, 128, 12, 58);
+          ctx.fillRect(rx + 12, 128, 12, 48);
+          ctx.globalAlpha = 1.0;
+          ctx.fillStyle = 'rgba(255, 224, 160, 0.25)';
+        });
+      } else {
+        // Café/bar back shelves + glowing bottles + service counter!
+        [100, 140].forEach((sy) => ctx.fillRect(42, sy, 428, 5));
+        for (let bx = 56; bx < 460; bx += 22) {
+          ctx.fillStyle = bx % 44 === 0 ? accentHex : '#fbbf24';
+          ctx.globalAlpha = 0.72;
+          ctx.fillRect(bx, 78, 9, 22);
+          ctx.fillRect(bx + 4, 118, 8, 22);
+        }
+        ctx.globalAlpha = 1.0;
+        // Reception / pickup counter silhouette
+        ctx.fillStyle = '#4a2e19';
+        ctx.fillRect(36, 178, 440, 78);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(36, 176, 440, 4);
+      }
+      // Subtle diagonal glass reflections & dark steel mullions
+      ctx.fillStyle = 'rgba(186,230,253,0.12)';
+      ctx.beginPath(); ctx.moveTo(60, 0); ctx.lineTo(135, 0); ctx.lineTo(75, 256); ctx.lineTo(0, 256); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(320, 0); ctx.lineTo(380, 0); ctx.lineTo(320, 256); ctx.lineTo(260, 256); ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(2, 2, 508, 252);
+      // Center double glass entrance door frame + shiny chrome pull handles!
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(204, 48, 104, 206);
+      ctx.beginPath(); ctx.moveTo(256, 48); ctx.lineTo(256, 254); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(244, 148, 4, 34);
+      ctx.fillRect(264, 148, 4, 34);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const matDoorFrame = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.3 });
+
+    // Crisp Authentic DLF CyberHub Backlit Exterior Storefront Signs WITH OPEN badges + illuminated window-display door below!
+    function addBrandSign(text, x, y, z, rotY, bgHex, accentHex, w = 6.2, h = 1.15, status = 'OPEN', isRetail = false) {
       const c = document.createElement('canvas');
       c.width = 512; c.height = 112;
       const ctx = c.getContext('2d');
@@ -1185,12 +1259,10 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 256, 46);
-      // Glowing live OPEN / CLOSED status strip at bottom of fascia
       const isOpen = status !== 'CLOSED';
       ctx.fillStyle = isOpen ? '#10b981' : '#ef4444';
       ctx.fillRect(184, 76, 144, 24);
-      ctx.fillStyle = '#052e16';
-      if (!isOpen) ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = isOpen ? '#052e16' : '#ffffff';
       ctx.font = 'bold 15px system-ui, sans-serif';
       ctx.fillText(isOpen ? `● ${status}` : '● CLOSED', 256, 89);
 
@@ -1203,25 +1275,43 @@
       sign.name = 'CH_BrandSign_' + text;
       clickableMeshes.push(sign);
       scene.add(sign);
+
+      // Warm lit see-through glass entrance door + interior counter/shelves display right beneath the sign!
+      const dispTex = makeStorefrontDisplayTexture(accentHex, isRetail);
+      const dispMat = new THREE.MeshBasicMaterial({ map: dispTex });
+      const dispW = Math.min(w, 5.8), dispH = 3.25;
+      const disp = new THREE.Mesh(new THREE.PlaneGeometry(dispW, dispH), dispMat);
+      // Offset slightly inward to sit flush right on the ground-floor facade below the sign
+      const nx = Math.sin(rotY), nz = Math.cos(rotY);
+      disp.position.set(x - nx * 0.96, 1.88, z - nz * 0.96);
+      disp.rotation.y = rotY;
+      disp.name = 'CH_Storefront_' + text;
+      clickableMeshes.push(disp);
+      scene.add(disp);
+      // Sleek awning bar / rain canopy light strip right above entrance door
+      const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(dispW + 0.2, 0.08, 0.14), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+      lightStrip.position.set(x - nx * 0.72, 3.55, z - nz * 0.72);
+      lightStrip.rotation.y = rotY;
+      scene.add(lightStrip);
     }
 
     // West wing storefronts (facing East into amphitheater)
-    addBrandSign('SOCIAL', -7.25, 4.75, 4.5, Math.PI / 2, '#0f172a', '#f59e0b', 5.8, 1.25, 'OPEN');
-    addBrandSign('DRUNKEN BOTANIST', -7.25, 4.75, -2.5, Math.PI / 2, '#052e16', '#4ade80', 6.2, 1.25, 'OPEN');
-    addBrandSign('BURMA BURMA', -7.25, 4.75, -9.5, Math.PI / 2, '#3b0764', '#f472b6', 5.8, 1.25, 'OPEN');
-    addBrandSign('PAUL BAKERY', -7.25, 4.75, -16.0, Math.PI / 2, '#1c1917', '#fcd34d', 5.6, 1.25, 'OPEN · 24×7');
+    addBrandSign('SOCIAL', -7.25, 4.75, 4.5, Math.PI / 2, '#0f172a', '#f59e0b', 5.8, 1.25, 'OPEN', false);
+    addBrandSign('DRUNKEN BOTANIST', -7.25, 4.75, -2.5, Math.PI / 2, '#052e16', '#4ade80', 6.2, 1.25, 'OPEN', false);
+    addBrandSign('BURMA BURMA', -7.25, 4.75, -9.5, Math.PI / 2, '#3b0764', '#f472b6', 5.8, 1.25, 'OPEN', false);
+    addBrandSign('PAUL BAKERY', -7.25, 4.75, -16.0, Math.PI / 2, '#1c1917', '#fcd34d', 5.6, 1.25, 'OPEN · 24×7', false);
 
     // East wing storefronts (facing West into amphitheater)
-    addBrandSign('DIABLO', 29.25, 4.75, 4.5, -Math.PI / 2, '#2d0a1a', '#fb7185', 5.6, 1.25, 'OPEN');
-    addBrandSign("P.F. CHANG'S", 29.25, 4.75, -2.5, -Math.PI / 2, '#111827', '#ef4444', 5.8, 1.25, 'OPEN');
-    addBrandSign('BIRA 91 TAPROOM', 29.25, 4.75, -9.5, -Math.PI / 2, '#082f49', '#38bdf8', 6.2, 1.25, 'LIVE MUSIC');
-    addBrandSign('WAGAMAMA', 29.25, 4.75, -16.0, -Math.PI / 2, '#171717', '#f97316', 5.6, 1.25, 'OPEN');
+    addBrandSign('DIABLO', 29.25, 4.75, 4.5, -Math.PI / 2, '#2d0a1a', '#fb7185', 5.6, 1.25, 'OPEN', false);
+    addBrandSign("P.F. CHANG'S", 29.25, 4.75, -2.5, -Math.PI / 2, '#111827', '#ef4444', 5.8, 1.25, 'OPEN', false);
+    addBrandSign('BIRA 91 TAPROOM', 29.25, 4.75, -9.5, -Math.PI / 2, '#082f49', '#38bdf8', 6.2, 1.25, 'LIVE MUSIC', false);
+    addBrandSign('WAGAMAMA', 29.25, 4.75, -16.0, -Math.PI / 2, '#171717', '#f97316', 5.6, 1.25, 'OPEN', false);
 
     // North Mall flagship exterior signs (facing South toward CyberHub Gate)
-    addBrandSign('UNIQLO', -4.5, 5.1, -15.5, 0, '#991b1b', '#ffffff', 5.2, 1.25, 'OPEN');
-    addBrandSign('DECATHLON', 2.8, 5.1, -15.5, 0, '#0369a1', '#38bdf8', 5.6, 1.25, 'OPEN');
-    addBrandSign('BIG CHILL', 19.2, 5.1, -15.5, 0, '#1e1b4b', '#facc15', 5.2, 1.25, 'OPEN');
-    addBrandSign('SMAAASH', 26.5, 5.1, -15.5, 0, '#020617', '#a855f7', 5.4, 1.25, 'OPEN');
+    addBrandSign('UNIQLO', -4.5, 5.1, -15.5, 0, '#991b1b', '#ffffff', 5.2, 1.25, 'OPEN', true);
+    addBrandSign('DECATHLON', 2.8, 5.1, -15.5, 0, '#0369a1', '#38bdf8', 5.6, 1.25, 'OPEN', true);
+    addBrandSign('BIG CHILL', 19.2, 5.1, -15.5, 0, '#1e1b4b', '#facc15', 5.2, 1.25, 'OPEN', false);
+    addBrandSign('SMAAASH', 26.5, 5.1, -15.5, 0, '#020617', '#a855f7', 5.4, 1.25, 'OPEN', true);
 
     // Build sleek mini-jet Plane for aerial exploration over Cyber City!
     function createExplorerPlane() {
@@ -1979,6 +2069,11 @@
           while (diff < -Math.PI) diff += Math.PI * 2;
           state.charYaw += diff * Math.min(1, dt * 12);
           state.walkPhase += dt * (running ? 14 : 9);
+          // Smooth GTA-style camera follow: gently swing camera view behind character direction when walking!
+          if (!dragging && document.pointerLockElement !== renderer.domElement && !state.firstPerson) {
+            const camDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
+            state.yaw += camDiff * (1 - Math.exp(-3.4 * dt));
+          }
         }
 
         // Gravity & plaza step-up

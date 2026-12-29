@@ -1,4 +1,4 @@
-# Cyber Hub
+# The Smart City (DLF Cyber Hub, Gurugram)
 
 **Live Demo:** [https://thesmartcity.pages.dev](https://thesmartcity.pages.dev)
 
@@ -55,7 +55,7 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765) in your browser.
 
 ## Vision & Contributing
 
-**Cyber Hub** focuses strictly on **accurate external architecture, real-world signage/branding, and smooth free-roam exploration** — no missions and no building interiors.
+**The Smart City** focuses strictly on **accurate external architecture, real-world signage/branding, and smooth free-roam exploration** — no missions and no building interiors.
 
 See [ROADMAP.md](ROADMAP.md) for upcoming milestones and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute!
 
