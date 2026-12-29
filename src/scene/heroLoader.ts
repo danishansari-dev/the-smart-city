@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   ENABLE_GIS, HERO_GLB_URL, accentLightMats, carGroups, clickableMeshes, colliders,
-  livingState, metroGroup, runtime, timeOrder, upgradedGlassMats,
+  gisLandmarkProxies, livingState, metroGroup, runtime, timeOrder, upgradedGlassMats,
 } from '../state/appState';
 import { loadStatus, loadingEl, scene, showError } from './renderer';
 import { TIME_MODES } from './themes';
@@ -10,8 +10,9 @@ import {
   attachFoliageWindShader, attachPoolRippleShader, attachWorldSidewalkShader,
   glassTextures, makeCarShadowTex, makeHeadlightConeTex, makeSoftDotTex,
 } from './shaders';
-import { birds, metroBeamMat, metroBeamMesh } from '../living/npcs';
+import { birds, metroBeamMat, metroBeamMesh, npcGroup, npcs, diners } from '../living/npcs';
 import { resolveBuildingInfo } from '../gis/landmarks';
+import { batchStaticMeshesByQuadrant } from './quadrantBatcher';
 
 export function initHeroLoader(): void {
 // Load exported DLF Cyber City .glb
@@ -116,8 +117,13 @@ loader.load(
           mname.startsWith('LED_')
         ) {
           if (mname === 'StringBulb') {
-            obj.material = obj.material.clone();
-            livingState.stringBulbMats.push({ mat: obj.material, phase: livingState.stringBulbMats.length * 0.7 });
+            // Share ONE gently breathing material across all 102 string bulbs so quadrant batching collapses them to <=4 draw calls!
+            let sharedBulb = livingState.stringBulbMats[0]?.mat;
+            if (!sharedBulb) {
+              sharedBulb = obj.material.clone();
+              livingState.stringBulbMats.push({ mat: sharedBulb, phase: 0 });
+            }
+            obj.material = sharedBulb;
           }
           obj.material.emissiveIntensity = TIME_MODES[timeOrder[runtime.timeIdx]].stripEmit;
           accentLightMats.push(obj.material);
@@ -361,6 +367,59 @@ loader.load(
         minY: tmpBox.min.y,
       });
     });
+
+    // Convert static hero building click targets into merged Box3 proxies (zero raycast bloat,
+    // unlocks full quadrant batching across Bldg_*, Gateway_*, CyberGreen_*, Infinity_*, CH_*!)
+    const signKeep = new Set<THREE.Object3D>();
+    const heroProxyBoxes = new Map<string, { box: THREE.Box3; info: any }>();
+    const pBox = new THREE.Box3();
+    for (const cm of clickableMeshes) {
+      if (cm.name.startsWith('CH_BrandSign_') || cm.name.startsWith('CH_Storefront_')) {
+        signKeep.add(cm);
+        continue;
+      }
+      const info = resolveBuildingInfo(cm.name);
+      if (!info) { signKeep.add(cm); continue; }
+      pBox.setFromObject(cm);
+      if (pBox.isEmpty()) continue;
+      let grp = heroProxyBoxes.get(info.title);
+      if (!grp) {
+        grp = { box: pBox.clone(), info };
+        heroProxyBoxes.set(info.title, grp);
+      } else {
+        grp.box.union(pBox);
+      }
+    }
+    for (const [title, grp] of heroProxyBoxes.entries()) {
+      (gisLandmarkProxies as any[]).push({ id: `hero_${title}`, worldBox: grp.box, info: grp.info });
+    }
+    // Keep only storefront/sign meshes in direct raycast array
+    clickableMeshes.length = 0;
+    signKeep.forEach((m) => clickableMeshes.push(m));
+
+    // Spatial Quadrant Batching (NE/NW/SE/SW): collapse static hero meshes sharing material+shadow state
+    // while leaving colliders, shop signs, cars, metro, skywalk glass, sidewalks & Skyline_* untouched!
+    const heroStats = batchStaticMeshesByQuadrant(root, {
+      skipSet: signKeep,
+      useQuadrants: true,
+      pivotX: 11,
+      pivotZ: 0,
+      groupName: 'HeroBatch',
+    });
+
+    // Batch static cafe chairs, tabletop food, plates, candles & contact shadows inside npcGroup (skip animated NPC/diner rigs!)
+    const animSkip = new Set<THREE.Object3D>();
+    for (const n of npcs) { n.mesh.traverse((o: THREE.Object3D) => animSkip.add(o)); }
+    for (const d of diners) { d.mesh.traverse((o: THREE.Object3D) => animSkip.add(o)); }
+    const cafeStats = batchStaticMeshesByQuadrant(npcGroup, {
+      skipSet: animSkip,
+      useQuadrants: false,
+      groupName: 'CafeStaticBatch',
+      skipPrefixes: [],
+    });
+    console.info(
+      `[Batcher] Hero: ${heroStats.beforeMeshes} meshes -> -${heroStats.removedMeshes} (${heroStats.batchesCreated} quad batches) | Cafe: -${cafeStats.removedMeshes} (${cafeStats.batchesCreated} batches) | Proxies: ${heroProxyBoxes.size}`,
+    );
 
     loadingEl.classList.add('hidden');
   },
