@@ -367,7 +367,7 @@
       sunset: {
         label: 'Sunset',
         top: 0x160f30, mid: 0x7b3e60, horizon: 0xf4a26e,
-        fog: 0x7d4c60, fogDensity: 0.0017,
+        fog: 0x8a5264, fogDensity: 0.0012,
         hemiSky: 0xd99e8f, hemiGround: 0x452b2d, hemiInt: 1.05,
         sunCol: 0xffb976, sunInt: 1.85, fillInt: 0.65,
         envInt: 0.85, exposure: 1.02, bloom: 0.13,
@@ -2398,14 +2398,14 @@
               wm.geometry.translate(-wc.x, -wc.y, -wc.z);
               wm.position.add(wc);
             }
-            const radius = Math.max(0.22, (wb.max.y - wb.min.y) * 0.5);
+            const radius = Math.max(0.28, (wb.max.z - wb.min.z) * 0.5);
             wheelMeshes.push({ mesh: wm, radius });
           });
-          const wheelAxis = size.x >= size.z ? 'z' : 'x';
+          // Car_N_Wheel cylinder axle is local Y (rotated +90 deg X in Blender) -> rotateY spins upright with ZERO tilt!
           carGroups.push({
             group: g, dir, baseSpeed, speed: baseSpeed,
             laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
-            tailMeshes, wheelMeshes, wheelAxis, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
+            tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
           });
         });
 
@@ -2895,9 +2895,9 @@
         const signRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), fly.signFwd).normalize();
         const vd = fly.viewDist || 56;
         const jetPos = fly.signPos.clone()
-          .addScaledVector(fly.signFwd, Math.max(vd - 14.0, 26.0))
-          .addScaledVector(signRight, 13.5)
-          .add(new THREE.Vector3(0, 5.2, 0));
+          .addScaledVector(fly.signFwd, Math.max(vd - 12.0, 28.0))
+          .addScaledVector(signRight, 16.5)
+          .add(new THREE.Vector3(0, 5.8, 0));
         jetPos.y = Math.max(20, jetPos.y);
         state.pos.copy(jetPos);
         const target = fly.signPos.clone().addScaledVector(signRight, 2.5);
@@ -4575,13 +4575,13 @@
       for (let i = 0; i < TRAIL_COUNT; i++) {
         const p = trailPool[i];
         p.age += dt;
-        if (p.age >= p.life) {
+        if (p.age >= p.life || state.planeSpeed < 16) {
           fxDummy.position.set(0, -999, 0); fxDummy.scale.setScalar(0.001);
         } else {
           const k = p.age / p.life;
           fxDummy.position.set(p.x, p.y, p.z);
           fxDummy.rotation.set(0, p.yaw, 0);
-          fxDummy.scale.set(p.w * (1 - k * 0.65), 1, 1.0 + k * 0.6);
+          fxDummy.scale.set(p.w * (1 - k * 0.85), 1, 0.85 + k * 0.35);
         }
         fxDummy.updateMatrix();
         trailMesh.setMatrixAt(i, fxDummy.matrix);
@@ -4703,12 +4703,11 @@
             }
           });
         }
-        // Pivot-safe real wheel spin matching travel direction & detected axle
+        // Exact axle spin: Blender rotated Car_N_Wheel +90 deg X so cylinder axle is local Y (zero sideways tilt!)
         if (c.wheelMeshes) {
-          const spin = (c.dir * c.speed * dt);
+          const dDist = c.dir * c.speed * dt;
           for (const wm of c.wheelMeshes) {
-            if (c.wheelAxis === 'x') wm.mesh.rotation.x += spin / wm.radius;
-            else wm.mesh.rotation.z -= spin / wm.radius;
+            wm.mesh.rotateY(-dDist / wm.radius);
           }
         }
         c.group.position.x += c.dir * c.speed * dt;
