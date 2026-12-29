@@ -135,6 +135,8 @@
       <span><kbd>V</kbd> Cam</span>
     </div>
     <div class="right-actions">
+      <button class="btn" id="btn-up" style="display:none;">▲ Up</button>
+      <button class="btn" id="btn-down" style="display:none;">▼ Down</button>
       <button class="btn" id="btn-plane">✈ Plane Mode</button>
       <button class="btn" id="btn-time">Sunset</button>
       <button class="btn" id="btn-cam">3rd Person</button>
@@ -666,8 +668,21 @@
     };
 
     const btnPlane = document.getElementById('btn-plane');
+    const btnUp = document.getElementById('btn-up');
+    const btnDown = document.getElementById('btn-down');
     const controlsBar = document.getElementById('controls-bar');
     const zoneDot = document.getElementById('zone-dot');
+
+    // Holdable on-screen Up/Down flight buttons for effortless altitude control
+    let holdUp = false, holdDown = false;
+    const bindHold = (el, setter) => {
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); setter(true); });
+      window.addEventListener('pointerup', () => setter(false));
+      el.addEventListener('pointerleave', () => setter(false));
+      el.addEventListener('click', (e) => { e.preventDefault(); el.blur(); });
+    };
+    bindHold(btnUp, (v) => { holdUp = v; });
+    bindHold(btnDown, (v) => { holdDown = v; });
 
     function togglePlaneMode() {
       state.planeMode = !state.planeMode;
@@ -683,9 +698,11 @@
         state.camDist = 11.5;
         btnPlane.textContent = '🚶 Walk Mode';
         btnPlane.classList.add('primary');
+        btnUp.style.display = 'inline-block';
+        btnDown.style.display = 'inline-block';
         zoneDot.style.background = '#f59e0b';
         zoneDot.style.boxShadow = '0 0 10px #f59e0b';
-        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>E</kbd>/<kbd>Space</kbd> Up</span><span><kbd>Q</kbd> Down</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
+        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>E</kbd>/<kbd>Space</kbd>/<kbd>R</kbd> Up</span><span><kbd>Q</kbd>/<kbd>C</kbd>/<kbd>F</kbd> Down</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
       } else {
         plane.root.visible = false;
         player.root.visible = !state.firstPerson;
@@ -695,8 +712,11 @@
         state.charYaw = 0;
         state.pitch = -0.04;
         state.camDist = 5.6;
+        holdUp = false; holdDown = false;
         btnPlane.textContent = '✈ Plane Mode';
         btnPlane.classList.remove('primary');
+        btnUp.style.display = 'none';
+        btnDown.style.display = 'none';
         zoneDot.style.background = '#38bdf8';
         zoneDot.style.boxShadow = '0 0 10px #38bdf8';
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
@@ -788,6 +808,9 @@
     // Input listeners
     const keys = {};
     window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.code)) {
+        e.preventDefault();
+      }
       keys[e.code] = true;
       if (e.code === 'KeyV' && !state.planeMode) toggleCameraMode();
       if (e.code === 'KeyP') togglePlaneMode();
@@ -892,21 +915,23 @@
         const turnInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
         const turbo = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.85 : 1.0;
         const thrustInput = ((keys['KeyW'] || keys['ArrowUp']) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
-        const climbInput = ((keys['KeyE'] || keys['Space']) ? 1 : 0) - ((keys['KeyQ'] || keys['KeyC']) ? 1 : 0);
+        const climbUp = holdUp || keys['KeyE'] || keys['Space'] || keys['KeyR'] || keys['PageUp'];
+        const climbDown = holdDown || keys['KeyQ'] || keys['KeyC'] || keys['KeyF'] || keys['ControlLeft'] || keys['ControlRight'] || keys['PageDown'];
+        const climbInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
 
         state.charYaw += turnInput * dt * 1.45;
         state.yaw += turnInput * dt * 1.15;
-        const targetSpeed = thrustInput > 0 ? 42 * turbo : (thrustInput < 0 ? 6 : 20);
+        const targetSpeed = thrustInput > 0 ? 44 * turbo : (thrustInput < 0 ? 6 : 20);
         state.planeSpeed += (targetSpeed - state.planeSpeed) * Math.min(1, dt * 3.0);
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
         state.pos.x = THREE.MathUtils.clamp(state.pos.x + fx * state.planeSpeed * dt, -145, 145);
         state.pos.z = THREE.MathUtils.clamp(state.pos.z + fz * state.planeSpeed * dt, -125, 110);
-        state.pos.y = THREE.MathUtils.clamp(state.pos.y + climbInput * 22 * dt, 14, 155);
+        state.pos.y = THREE.MathUtils.clamp(state.pos.y + climbInput * 32 * dt, 6, 180);
 
         state.planeBank += (turnInput * 0.45 - state.planeBank) * Math.min(1, dt * 6);
-        state.planePitch += (climbInput * 0.25 - state.planePitch) * Math.min(1, dt * 6);
+        state.planePitch += (climbInput * 0.34 - state.planePitch) * Math.min(1, dt * 6);
 
         plane.root.position.copy(state.pos);
         plane.root.rotation.set(0, state.charYaw, 0);
