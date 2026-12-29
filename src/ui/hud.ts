@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import {
-  ENABLE_GIS, carGroups, keys, metroGroup, runtime, state, teleports, timeOrder,
+  ENABLE_GIS, carGroups, colliders, keys, metroGroup, runtime, state, teleports, timeOrder,
 } from '../state/appState';
-import { camera, composer, renderer } from '../scene/renderer';
+import { camera, composer, renderer, scene } from '../scene/renderer';
 import { applyTimeMode } from '../scene/themes';
-import { player } from '../living/npcs';
+import { birds, player, tableColliders } from '../living/npcs';
 import { plane } from '../player/planeController';
 import { resolveCollisions } from '../player/walkController';
+import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
+import { DriveModeController } from '../physics/driveMode';
+
+export const driveCtrl = new DriveModeController(scene);
+export const btnDrive = document.getElementById('btn-drive')!;
+export const btnDriveHud = document.getElementById('btn-drive-hud')!;
 
 export const btnPlane = document.getElementById('btn-plane')!;
 const controlsBar = document.getElementById('controls-bar')!;
@@ -30,8 +36,10 @@ if (window.ResizeObserver && hudBottomEl) {
 export function renderControlsBar() {
   if (state.planeMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
+  } else if (state.driveMode) {
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span><span><kbd>V</kbd> Walk</span>';
   } else {
-    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>V</kbd> Drive</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span>';
   }
   requestAnimationFrame(syncHudBottomOffsets);
 }
@@ -44,7 +52,67 @@ btnHelpToggle?.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement | null)?.blur();
 });
 
+export async function toggleDriveMode() {
+  if (state.driveMode) {
+    state.driveMode = false;
+    driveCtrl.setVisible(false);
+    updateDriveAudio(false, 0, false, 0, false);
+    player.root.visible = !state.firstPerson;
+    state.pos.set(driveCtrl.position.x, 0.25, Math.min(16.9, driveCtrl.position.z));
+    state.velY = 0;
+    btnDrive.textContent = '🚗 Drive';
+    btnDrive.classList.remove('primary');
+    btnDriveHud.style.display = 'none';
+    zoneDot.style.background = '#38bdf8';
+    zoneDot.style.boxShadow = '0 0 10px #38bdf8';
+    renderControlsBar();
+    return;
+  }
+  if (state.planeMode) togglePlaneMode();
+  btnDrive.textContent = '⏳ Loading Physics…';
+  btnDrive.setAttribute('disabled', 'true');
+  try {
+    await driveCtrl.ensureInitialized(colliders, tableColliders, carGroups);
+  } catch (err) {
+    console.error('[Physics] Failed to lazy-load Rapier3D:', err);
+    btnDrive.textContent = '🚗 Drive';
+    btnDrive.removeAttribute('disabled');
+    return;
+  }
+  btnDrive.removeAttribute('disabled');
+  state.driveMode = true;
+  player.root.visible = false;
+  plane.root.visible = false;
+  driveCtrl.setVisible(true);
+  driveCtrl.resetOnNh48();
+  runtime.snapCamNextFrame = true;
+  btnDrive.textContent = '🚶 Walk';
+  btnDrive.classList.add('primary');
+  btnDriveHud.style.display = 'inline-block';
+  btnDriveHud.textContent = `0 km/h · ${driveCtrl.getKind() === 'auto' ? 'Auto' : 'SUV'}`;
+  zoneDot.style.background = '#22c55e';
+  zoneDot.style.boxShadow = '0 0 10px #22c55e';
+  renderControlsBar();
+}
+btnDrive?.addEventListener('click', (e) => {
+  void toggleDriveMode();
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+btnDriveHud?.addEventListener('click', (e) => {
+  const next = driveCtrl.toggleVehicleKind();
+  btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${next === 'auto' ? 'Auto' : 'SUV'}`;
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+
 export function togglePlaneMode() {
+  if (!state.planeMode && state.driveMode) {
+    state.driveMode = false;
+    driveCtrl.setVisible(false);
+    updateDriveAudio(false, 0, false, 0, false);
+    btnDrive.textContent = '🚗 Drive';
+    btnDrive.classList.remove('primary');
+    btnDriveHud.style.display = 'none';
+  }
   state.planeMode = !state.planeMode;
   if (state.planeMode) {
     player.root.visible = false;
@@ -214,9 +282,21 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     e.preventDefault();
   }
   keys[e.code] = true;
-  if (e.code === 'KeyV' && !state.planeMode) toggleCameraMode();
+  if (e.code === 'KeyV' && !state.planeMode) void toggleDriveMode();
+  if (e.code === 'KeyC' && !state.planeMode) toggleCameraMode();
   if (e.code === 'KeyP') togglePlaneMode();
-  if (e.code === 'Space' && !state.planeMode && state.onGround) {
+  if (e.code === 'KeyR' && state.driveMode) driveCtrl.resetOnNh48();
+  if (e.code === 'KeyH' && state.driveMode) {
+    const isAuto = driveCtrl.getKind() === 'auto';
+    playCarHorn(0.5, isAuto ? 'auto' : 'car');
+    // Startle nearby plaza pigeons!
+    for (const b of birds) {
+      if (b.isPigeon && Math.hypot(b.x - driveCtrl.position.x, b.z - driveCtrl.position.z) < 28) {
+        b.scared = 9.0 + Math.random() * 4.0;
+      }
+    }
+  }
+  if (e.code === 'Space' && !state.planeMode && !state.driveMode && state.onGround) {
     state.velY = 8.4;
     state.onGround = false;
   }
@@ -257,6 +337,9 @@ export function toggleCameraMode() {
   if (state.planeMode) {
     plane.root.visible = !state.firstPerson;
     player.root.visible = false;
+  } else if (state.driveMode) {
+    player.root.visible = false;
+    driveCtrl.setVisible(true);
   } else {
     player.root.visible = !state.firstPerson;
   }
@@ -274,6 +357,7 @@ const tpBtns = document.querySelectorAll('[data-tp]');
 tpBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     if (state.planeMode) togglePlaneMode();
+    if (state.driveMode) void toggleDriveMode();
     const t = teleports[(btn as HTMLElement).dataset.tp ?? ""];
     if (!t) return;
     tpBtns.forEach((b) => b.classList.toggle('primary', b === btn));

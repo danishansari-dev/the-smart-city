@@ -15,7 +15,7 @@ import './scene/storefronts';
 import { initHeroLoader } from './scene/heroLoader';
 import { updateTrafficAndStreams } from './living/traffic';
 import {
-  audioCtx, playCarHorn, playFootstep, playLandingThud, playMetroChime, sfxState,
+  audioCtx, playCarHorn, playDriveImpact, playFootstep, playLandingThud, playMetroChime, sfxState, updateDriveAudio,
 } from './audio/soundEngine';
 import {
   BIRD_COUNT, DUST_COUNT, TRAIL_COUNT, birdCol, birdDummy, birdGeo, birdMesh, birdWingData, birds,
@@ -28,7 +28,7 @@ import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
-  detectZone, drawMinimap, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
+  btnDriveHud, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
 } from './ui/hud';
 
 // Main animation loop
@@ -83,7 +83,52 @@ function animate() {
   const dt = Math.min(runtime.clock.getDelta(), 0.05);
   if (dt > 0) smoothedFps = smoothedFps === 0 ? 1 / dt : smoothedFps * 0.92 + (1 / dt) * 0.08;
 
-  if (state.planeMode) {
+  if (state.driveMode) {
+    const throttle = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+    const steer = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+    const handbrake = !!keys['Space'];
+    const turbo = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    driveCtrl.update(dt, throttle, steer, handbrake, turbo);
+    state.pos.copy(driveCtrl.position);
+    state.charYaw = driveCtrl.headingYaw;
+
+    const isAuto = driveCtrl.getKind() === 'auto';
+    btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${isAuto ? 'Auto' : 'SUV'}`;
+    updateDriveAudio(true, driveCtrl.kmh, isAuto, throttle, driveCtrl.isDrifting);
+    if (driveCtrl.impactDv > 4.0) playDriveImpact(driveCtrl.impactDv);
+
+    // Subtle FOV speed kick (60 -> 71 deg) & chase / hood camera
+    const targetFov = 60 + Math.min(11, (driveCtrl.kmh / (isAuto ? 55 : 105)) * 11);
+    if (Math.abs(camera.fov - targetFov) > 0.08) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    }
+    const sinH = Math.sin(driveCtrl.headingYaw);
+    const cosH = Math.cos(driveCtrl.headingYaw);
+    if (state.firstPerson) {
+      camera.position.set(
+        driveCtrl.position.x + sinH * 0.45,
+        Math.max(1.2, driveCtrl.position.y + (isAuto ? 1.15 : 1.05)),
+        driveCtrl.position.z + cosH * 0.45,
+      );
+      camera.lookAt(
+        driveCtrl.position.x + sinH * 18,
+        driveCtrl.position.y + 0.9,
+        driveCtrl.position.z + cosH * 18,
+      );
+    } else {
+      const wantCamX = driveCtrl.position.x - sinH * 7.2;
+      const wantCamZ = driveCtrl.position.z - cosH * 7.2;
+      const wantCamY = Math.max(1.45, driveCtrl.position.y + 2.85);
+      if (runtime.snapCamNextFrame) {
+        camera.position.set(wantCamX, wantCamY, wantCamZ);
+        runtime.snapCamNextFrame = false;
+      } else {
+        camera.position.lerp(new THREE.Vector3(wantCamX, wantCamY, wantCamZ), 1 - Math.exp(-8.5 * dt));
+      }
+      camera.lookAt(driveCtrl.position.x + sinH * 3.2, driveCtrl.position.y + 0.85, driveCtrl.position.z + cosH * 3.2);
+    }
+  } else if (state.planeMode) {
     // Git City-inspired clean-room flight mechanics:
     // W / ArrowUp = Climb | S / ArrowDown = Dive | A/D/Left/Right = Turn | Scroll = Cruise Throttle | Shift = Boost | Alt/Q = Brake
     const TURN_RATE = 1.9;
@@ -311,7 +356,7 @@ function animate() {
   }
 
   // Gentle FOV return in walk mode
-  if (!state.planeMode && Math.abs(camera.fov - 62) > 0.1) {
+  if (!state.planeMode && !state.driveMode && Math.abs(camera.fov - 62) > 0.1) {
     camera.fov += (62 - camera.fov) * Math.min(1, dt * 5);
     camera.updateProjectionMatrix();
   }
@@ -646,7 +691,9 @@ function animate() {
   }
   zoneEl.textContent = state.planeMode
     ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m${keys['Space'] ? ' · Stopped' : ''}`
-    : detectZone(state.pos.x, state.pos.z);
+    : (state.driveMode
+      ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h`
+      : detectZone(state.pos.x, state.pos.z));
   drawMinimap();
   if (ENABLE_DEBUG) renderer.info.reset();
   composer.render();

@@ -102,6 +102,7 @@ export const state = {
   camDist: 5.6,
   firstPerson: false,
   planeMode: false,
+  driveMode: false,
   planeSpeed: 28.0,
   planeThrottle: 28.0,
   planeYawRate: 0.0,

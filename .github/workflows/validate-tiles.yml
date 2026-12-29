@@ -105,3 +105,7 @@ jobs:
 
       - name: Vite production build
         run: npm run build
+
+      - name: Verify Rapier chunk is strictly lazy-loaded (not preloaded in index.html)
+        run: |
+          node -e "const fs=require('fs');const h=fs.readFileSync('dist/index.html','utf8').toLowerCase();if(/modulepreload[^>]*rapier/.test(h)){throw new Error('Rapier chunk must not be modulepreloaded in index.html');}console.log('OK: Rapier chunk strictly lazy-loaded');"
