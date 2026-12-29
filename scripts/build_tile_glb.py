@@ -33,7 +33,7 @@ LOD1_MATS = {
     "residential":         ((0.94, 0.92, 0.90, 1.0), 0.02, 0.84),
     "utility_low":         ((0.84, 0.84, 0.82, 1.0), 0.00, 0.90),
     "roof_cap":            ((0.20, 0.21, 0.23, 1.0), 0.00, 0.92),
-    "park_green":          ((0.26, 0.50, 0.24, 1.0), 0.00, 0.94),
+    "park_green":          ((0.92, 0.94, 0.90, 1.0), 0.00, 0.95),
     "road_minor":          ((0.24, 0.24, 0.26, 1.0), 0.00, 0.88),
     "road_major":          ((0.14, 0.14, 0.17, 1.0), 0.00, 0.86),
     "infra_elevated":      ((0.68, 0.68, 0.66, 1.0), 0.05, 0.82),
@@ -84,7 +84,7 @@ CROWN_LED_PALETTE = [
 LOD2_MATS = {
     "lod2_walls": ((1.0, 1.0, 1.0, 1.0), 0.15, 0.72),  # Base tone driven by COLOR_0
     "lod2_roof":  ((0.18, 0.18, 0.19, 1.0), 0.00, 0.92),
-    "park_green": ((0.20, 0.42, 0.19, 1.0), 0.00, 0.94),
+    "park_green": ((0.90, 0.92, 0.88, 1.0), 0.00, 0.95),
     "road_major": ((0.13, 0.13, 0.15, 1.0), 0.00, 0.86),
 }
 
@@ -110,6 +110,21 @@ def parse_args() -> argparse.Namespace:
 
 def clear_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+# Varied muted North-Indian ground turf palette (avoids neon flat-green sheets)
+PARK_PALETTE = [
+    (0.21, 0.34, 0.18),  # Deep shaded olive
+    (0.26, 0.40, 0.21),  # Monsoon grass
+    (0.36, 0.41, 0.24),  # Warm winter sage
+    (0.40, 0.42, 0.29),  # Subtle dusty lawn
+]
+
+
+def park_vcol(seed: str) -> tuple[float, float, float, float]:
+    h = hashlib.md5(seed.encode("utf-8")).digest()
+    base = PARK_PALETTE[h[0] % len(PARK_PALETTE)]
+    return building_vcol(seed + ":v", base)
 
 
 def make_pbr_mat(name: str, rgba: tuple, metallic: float, roughness: float, use_vcol: bool = True) -> bpy.types.Material:
@@ -411,15 +426,14 @@ def build_lod(tile_data: dict, lod: int, out_path: Path) -> None:
             cx_b, cy_b, top_z = add_penthouse(bm_r, uv_r, col_r, crown_ring, top_z, roof_col, b["id"])
             penthouses += 1
 
-        # Glowing rooftop LED crown band (~45% of glass_office towers >= 26m) + DGCA red aviation beacons (>= 45m)
+        # Glowing rooftop LED crown band (~45% of glass_office towers >= 26m)
+        # Note: >=45m crimson DGCA beacons are rendered via pulsing additive envScatterRefs.beaconMesh (hidden cleanly in Day!)
         if lod == 1 and "rooftop_accent" in buckets:
             bm_a, uv_a, col_a = buckets["rooftop_accent"]
             hd = hashlib.md5((b["id"] + ":led").encode("utf-8")).digest()
             if mcls == "glass_office" and h_top >= 26.0 and hd[0] < 115:
                 lc = CROWN_LED_PALETTE[hd[1] % len(CROWN_LED_PALETTE)]
                 add_crown_band(bm_a, uv_a, col_a, ext, h_top, (lc[0], lc[1], lc[2], 1.0))
-            if h_top >= 45.0:
-                add_beacon(bm_a, uv_a, col_a, cx_b, cy_b, top_z, (1.0, 0.10, 0.06, 1.0))
 
     # Add zero-Z-fighting urban ground fabric (parks, minor/major roads, flyovers & Rapid Metro viaduct)
     infra = tile_data.get("infra") or {}
@@ -459,7 +473,7 @@ def build_lod(tile_data: dict, lod: int, out_path: Path) -> None:
             ring = [(x - hp, y - hp), (x + hp, y - hp), (x + hp, y + hp), (x - hp, y + hp)]
             add_wall_strip(bm_i, uv_i, col_i, ring, -0.5, z_top, vcol)
 
-    add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: building_vcol(f"{tile_id}:pk:{i}", (0.95, 1.0, 0.90)))
+    add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: park_vcol(f"{tile_id}:pk:{i}"))
     if lod == 1:
         add_flat_layer("road_minor", infra.get("minor_roads", []), 0.09, lambda _: (0.95, 0.95, 0.97, 1.0))
     add_flat_layer("road_major", infra.get("major_roads", []), 0.16, lambda _: (0.92, 0.92, 0.95, 1.0))

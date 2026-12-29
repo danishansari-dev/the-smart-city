@@ -11,10 +11,10 @@
       "buildings": 1624,
       "lod1": "tiles/E703_N3155_lod1.meshopt.glb",
       "tris_lod1": 18456,
-      "bytes_lod1": 433340,
+      "bytes_lod1": 433352,
       "lod2": "tiles/E703_N3155_lod2.meshopt.glb",
       "tris_lod2": 10643,
-      "bytes_lod2": 254864
+      "bytes_lod2": 254860
     },
     {
       "id": "E704_N3155",
@@ -24,11 +24,11 @@
       ],
       "buildings": 495,
       "lod1": "tiles/E704_N3155_lod1.meshopt.glb",
-      "tris_lod1": 7725,
-      "bytes_lod1": 185960,
+      "tris_lod1": 7709,
+      "bytes_lod1": 185572,
       "lod2": "tiles/E704_N3155_lod2.meshopt.glb",
       "tris_lod2": 4038,
-      "bytes_lod2": 98952
+      "bytes_lod2": 98944
     },
     {
       "id": "E705_N3155",
@@ -53,7 +53,7 @@
       "buildings": 537,
       "lod1": "tiles/E703_N3154_lod1.meshopt.glb",
       "tris_lod1": 8020,
-      "bytes_lod1": 182884,
+      "bytes_lod1": 182900,
       "lod2": "tiles/E703_N3154_lod2.meshopt.glb",
       "tris_lod2": 4266,
       "bytes_lod2": 103204
@@ -66,8 +66,8 @@
       ],
       "buildings": 574,
       "lod1": "tiles/E704_N3154_lod1.meshopt.glb",
-      "tris_lod1": 9805,
-      "bytes_lod1": 224084,
+      "tris_lod1": 9789,
+      "bytes_lod1": 223756,
       "lod2": "tiles/E704_N3154_lod2.meshopt.glb",
       "tris_lod2": 5470,
       "bytes_lod2": 134428
@@ -80,11 +80,11 @@
       ],
       "buildings": 511,
       "lod1": "tiles/E705_N3154_lod1.meshopt.glb",
-      "tris_lod1": 9018,
-      "bytes_lod1": 214492,
+      "tris_lod1": 8954,
+      "bytes_lod1": 213276,
       "lod2": "tiles/E705_N3154_lod2.meshopt.glb",
       "tris_lod2": 4274,
-      "bytes_lod2": 107216
+      "bytes_lod2": 107212
     },
     {
       "id": "E703_N3153",
@@ -95,10 +95,10 @@
       "buildings": 611,
       "lod1": "tiles/E703_N3153_lod1.meshopt.glb",
       "tris_lod1": 10066,
-      "bytes_lod1": 229020,
+      "bytes_lod1": 229032,
       "lod2": "tiles/E703_N3153_lod2.meshopt.glb",
       "tris_lod2": 5689,
-      "bytes_lod2": 135600
+      "bytes_lod2": 135596
     },
     {
       "id": "E704_N3153",
@@ -108,11 +108,11 @@
       ],
       "buildings": 912,
       "lod1": "tiles/E704_N3153_lod1.meshopt.glb",
-      "tris_lod1": 13517,
-      "bytes_lod1": 313256,
+      "tris_lod1": 13381,
+      "bytes_lod1": 310552,
       "lod2": "tiles/E704_N3153_lod2.meshopt.glb",
       "tris_lod2": 8054,
-      "bytes_lod2": 197252
+      "bytes_lod2": 197244
     },
     {
       "id": "E705_N3153",
@@ -123,10 +123,10 @@
       "buildings": 2484,
       "lod1": "tiles/E705_N3153_lod1.meshopt.glb",
       "tris_lod1": 28346,
-      "bytes_lod1": 661392,
+      "bytes_lod1": 661404,
       "lod2": "tiles/E705_N3153_lod2.meshopt.glb",
       "tris_lod2": 19563,
-      "bytes_lod2": 463324
+      "bytes_lod2": 463320
     }
   ]
 }

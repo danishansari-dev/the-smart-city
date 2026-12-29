@@ -46,7 +46,7 @@ def collect_uploads(tiles_dir: Path) -> list[dict]:
             "bytes": p.stat().st_size,
             "sha256": sha256_file(p),
         })
-    for mname in ("tileset.json", "manifest.json"):
+    for mname in ("tileset.json", "manifest.json", "env_scatter.json"):
         p = tiles_dir / mname
         if p.exists():
             items.append({
@@ -57,6 +57,16 @@ def collect_uploads(tiles_dir: Path) -> list[dict]:
                 "bytes": p.stat().st_size,
                 "sha256": sha256_file(p),
             })
+    fk = tiles_dir / "assets" / "foliage_kit.glb"
+    if fk.exists():
+        items.append({
+            "local_path": str(fk.relative_to(ROOT)).replace("\\", "/"),
+            "r2_key": f"{KEY_PREFIX}/assets/{fk.name}",
+            "content_type": "model/gltf-binary",
+            "cache_control": "public, max-age=31536000, immutable",
+            "bytes": fk.stat().st_size,
+            "sha256": sha256_file(fk),
+        })
     return items
 
 
