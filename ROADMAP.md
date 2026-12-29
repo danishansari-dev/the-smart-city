@@ -28,7 +28,9 @@ Our goal is to build the most **visually faithful, open-source 3D street & sky e
 - [x] Public MIT GitHub repo & live deployment on Cloudflare Pages
 
 ### Phase 2 — Real-World Facade & Signage Accuracy *(Next — Community Welcome!)*
+- [x] **Clickable Building Info Drawer:** Click any building, CyberHub wing, or Rapid Metro station (in Walk or Plane Mode) to view architecture details & companies/brands highlights
 - [ ] Replace generic shop labels (`CAFE`, `PIZZA`, `BAR`, etc.) with verified real **DLF CyberHub** storefront layouts, colors, awnings & exterior signage
+- [ ] **Community Directory & Verified Ownership Submissions:** Allow viewers, contributors, and verified business/building owners to submit updated logos, exterior signage, and tenant lists (via moderated form or GitHub PR)
 - [ ] Add accurate exterior logos & facade bands on **Gateway Tower**, **Building 8**, **Building 9A/9B**, **Building 10**, **Cyber Greens**, and **Infinity Towers**
 - [ ] Upgrade street-level realism: real entrance gates, bollards, planters, directional signboards, footbridges, and Rapid Metro station branding
 - [ ] Add crisp high-res PBR facade & pavement textures (keeping total `.glb` optimized for fast web load)

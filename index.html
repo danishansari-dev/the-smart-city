@@ -84,6 +84,40 @@
       z-index: 60; padding: 10px 16px; border-radius: 10px;
       background: #7f1d1d; border: 1px solid #ef4444; color: #fee2e2; font-size: 13px;
     }
+
+    /* Clickable Building Details Drawer */
+    #info-card {
+      position: fixed; top: 64px; right: 16px; z-index: 30;
+      width: 310px; max-height: calc(100vh - 140px); overflow-y: auto;
+      padding: 16px; border-radius: 14px;
+      background: rgba(10, 15, 29, 0.94); border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      transform: translateX(350px); opacity: 0; pointer-events: none;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    #info-card.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    .info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .info-title { font-size: 16px; font-weight: 700; color: #f8fafc; line-height: 1.25; }
+    .info-sub { font-size: 12px; color: #38bdf8; margin-top: 2px; }
+    .info-close {
+      cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0; width: 28px; height: 28px; border-radius: 8px; font-size: 16px; line-height: 1; flex-shrink: 0;
+    }
+    .info-close:hover { border-color: #38bdf8; color: #fff; }
+    .info-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .info-chip {
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); color: #cbd5e1;
+    }
+    .info-desc { font-size: 12px; color: #cbd5e1; line-height: 1.45; margin-bottom: 12px; }
+    .info-sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 6px; }
+    .info-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tenant-tag {
+      padding: 4px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 500;
+      background: rgba(14, 116, 144, 0.24); border: 1px solid rgba(56, 189, 248, 0.28); color: #e0f2fe;
+    }
+    .info-note { font-size: 10.5px; color: #64748b; line-height: 1.35; }
+    .info-actions { display: flex; gap: 8px; margin-top: 12px; }
   </style>
   <script type="importmap">
     {
@@ -104,6 +138,24 @@
   </div>
 
   <div id="error-banner"></div>
+
+  <div id="info-card" role="dialog" aria-label="Building Details">
+    <div class="info-head">
+      <div>
+        <div class="info-title" id="info-title">DLF Gateway Tower</div>
+        <div class="info-sub" id="info-sub">Landmark Corporate Tower</div>
+      </div>
+      <button class="info-close" id="info-close" aria-label="Close">×</button>
+    </div>
+    <div class="info-meta" id="info-meta"></div>
+    <div class="info-desc" id="info-desc"></div>
+    <div class="info-sec" id="info-sec-label">Companies & Highlights</div>
+    <div class="info-list" id="info-list"></div>
+    <div class="info-note">Community directory highlights — open a PR on GitHub to keep adding verified offices & shops.</div>
+    <div class="info-actions">
+      <button class="btn primary" id="info-visit">Visit Spot</button>
+    </div>
+  </div>
 
   <div class="hud-top">
     <div class="left-stack">
@@ -452,8 +504,54 @@
     rainDrops.visible = false;
     scene.add(rainDrops);
 
-    // Built-in Web Audio API Ambient Synthwave / Lo-fi Music (rich laptop-audible mix!)
+    // Built-in Web Audio API Ambient Synthwave / Lo-fi Music (reliable async resume!)
     let audioCtx = null, musicGain = null, musicTimer = null, musicOn = false, userMuted = false;
+    function startMusicLoop() {
+      if (musicTimer || !audioCtx) return;
+      const chords = [
+        [220.0, 261.63, 329.63, 392.0],
+        [174.61, 220.0, 261.63, 329.63],
+        [130.81, 196.0, 246.94, 329.63],
+        [196.0, 246.94, 293.66, 329.63],
+      ];
+      let step = 0;
+      const playBeat = () => {
+        if (!musicOn || !audioCtx || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        const chord = chords[step % chords.length];
+        chord.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          const filt = audioCtx.createBiquadFilter();
+          osc.type = i === 0 ? 'sawtooth' : 'triangle';
+          osc.frequency.setValueAtTime(i === 0 ? freq * 0.5 : freq, now);
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(state.planeMode ? 2400 : 1900, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(i === 0 ? 0.28 : 0.16, now + 0.30);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 2.9);
+          osc.connect(filt); filt.connect(g); g.connect(musicGain);
+          osc.start(now); osc.stop(now + 3.0);
+        });
+        [0, 1, 2, 3].forEach((k) => {
+          const t = now + k * 0.45;
+          const arpFreq = chord[(step + k) % chord.length] * 2;
+          const aOsc = audioCtx.createOscillator();
+          const aGain = audioCtx.createGain();
+          aOsc.type = 'sine';
+          aOsc.frequency.setValueAtTime(arpFreq, t);
+          aGain.gain.setValueAtTime(0.001, t);
+          aGain.gain.linearRampToValueAtTime(0.13, t + 0.04);
+          aGain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+          aOsc.connect(aGain); aGain.connect(musicGain);
+          aOsc.start(t); aOsc.stop(t + 0.6);
+        });
+        step++;
+      };
+      playBeat();
+      musicTimer = setInterval(playBeat, 2300);
+    }
+
     function setMusicState(turnOn) {
       const btnM = document.getElementById('btn-music');
       if (!audioCtx) {
@@ -464,64 +562,36 @@
         musicGain.gain.value = 0.0;
         musicGain.connect(audioCtx.destination);
       }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
       musicOn = turnOn;
       if (musicOn) {
         btnM.textContent = '🔊 Music';
         btnM.classList.add('primary');
-        musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-        musicGain.gain.setTargetAtTime(0.55, audioCtx.currentTime, 0.25);
-        if (!musicTimer) {
-          // Lush city-pop / synthwave progression (Am7 - Fmaj7 - Cmaj7 - G6)
-          const chords = [
-            [220.0, 261.63, 329.63, 392.0],
-            [174.61, 220.0, 261.63, 329.63],
-            [130.81, 196.0, 246.94, 329.63],
-            [196.0, 246.94, 293.66, 329.63],
-          ];
-          let step = 0;
-          const playBeat = () => {
-            if (!musicOn || !audioCtx) return;
-            const now = audioCtx.currentTime;
-            const chord = chords[step % chords.length];
-            chord.forEach((freq, i) => {
-              const osc = audioCtx.createOscillator();
-              const g = audioCtx.createGain();
-              const filt = audioCtx.createBiquadFilter();
-              osc.type = i === 0 ? 'sawtooth' : 'triangle';
-              osc.frequency.setValueAtTime(i === 0 ? freq * 0.5 : freq, now);
-              filt.type = 'lowpass';
-              filt.frequency.setValueAtTime(state.planeMode ? 2400 : 1850, now);
-              g.gain.setValueAtTime(0.001, now);
-              g.gain.linearRampToValueAtTime(i === 0 ? 0.26 : 0.14, now + 0.35);
-              g.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
-              osc.connect(filt); filt.connect(g); g.connect(musicGain);
-              osc.start(now); osc.stop(now + 3.5);
-            });
-            // Melodic twinkle arpeggio clearly audible on laptop speakers
-            [0, 1, 2, 3].forEach((k) => {
-              const t = now + k * 0.45;
-              const arpFreq = chord[(step + k) % chord.length] * 2;
-              const aOsc = audioCtx.createOscillator();
-              const aGain = audioCtx.createGain();
-              aOsc.type = 'sine';
-              aOsc.frequency.setValueAtTime(arpFreq, t);
-              aGain.gain.setValueAtTime(0.001, t);
-              aGain.gain.linearRampToValueAtTime(0.11, t + 0.04);
-              aGain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-              aOsc.connect(aGain); aGain.connect(musicGain);
-              aOsc.start(t); aOsc.stop(t + 0.6);
-            });
-            step++;
-          };
-          playBeat();
-          musicTimer = setInterval(playBeat, 2400);
+        const activate = () => {
+          if (!musicOn || !audioCtx) return;
+          musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          musicGain.gain.setTargetAtTime(0.60, audioCtx.currentTime, 0.15);
+          // Crisp confirmation chime so user knows audio is working immediately
+          const cOsc = audioCtx.createOscillator();
+          const cGain = audioCtx.createGain();
+          cOsc.type = 'sine';
+          cOsc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+          cOsc.frequency.exponentialRampToValueAtTime(659.25, audioCtx.currentTime + 0.12);
+          cGain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          cGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
+          cOsc.connect(cGain); cGain.connect(audioCtx.destination);
+          cOsc.start(); cOsc.stop(audioCtx.currentTime + 0.30);
+          startMusicLoop();
+        };
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().then(activate).catch(() => {});
+        } else {
+          activate();
         }
       } else {
         btnM.textContent = '🔇 Music';
         btnM.classList.remove('primary');
         musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-        musicGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.2);
+        musicGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.18);
       }
     }
     function toggleMusic() {
@@ -764,6 +834,7 @@
 
         root.traverse((obj) => {
           if (!obj.isMesh) return;
+          if (resolveBuildingInfo(obj.name)) clickableMeshes.push(obj);
           obj.castShadow = obj.name.includes('Bldg_') || obj.name.includes('Gateway_') || obj.name.includes('CH_');
           obj.receiveShadow = true;
 
@@ -1081,11 +1152,143 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    let dragging = false, lastX = 0, lastY = 0;
-    renderer.domElement.addEventListener('mousedown', (e) => {
-      dragging = true; lastX = e.clientX; lastY = e.clientY;
+    let dragging = false, downX = 0, downY = 0, lastX = 0, lastY = 0;
+    const clickableMeshes = [];
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    // Curated real-world DLF Cyber City & CyberHub directory (public highlights!)
+    const BUILDING_DIRECTORY = {
+      Gateway: {
+        title: 'DLF Gateway Tower',
+        sub: 'Iconic Ship-Bow Landmark · NH-48 Edge',
+        meta: ['Architect: Hafeez Contractor', 'Lozenge Glass + Granite'],
+        desc: 'Signature curved "Titanic/sail" corporate tower marking the entrance to DLF Cyber City from NH-48.',
+        secLabel: 'Profile & Occupants',
+        tenants: ['Corporate Headquarters', 'Administrative Offices', 'Global Business Suites', 'Financial & Advisory Firms'],
+        visit: { pos: [-38, 0.05, 10.0], yaw: -0.28, pitch: 0.26 },
+      },
+      Bldg_10A: {
+        title: 'DLF Building 10 (Towers A–C)',
+        sub: 'Grade-A Integrated Office Complex',
+        meta: ['Multi-Block Campus', 'Silver ACP + Blue Glass'],
+        desc: 'Expansive multi-tower commercial complex directly behind CyberHub with large contiguous floor plates.',
+        secLabel: 'Companies & Workspaces',
+        tenants: ['Corporate Edge (Tower A)', 'Multinational Tech Firms', 'Consulting Practices', 'Renewable & Infra Offices'],
+        visit: { pos: [12, 0.05, -30.0], yaw: 0, pitch: 0.20 },
+      },
+      Bldg_10B: {
+        title: 'DLF Building 10B',
+        sub: 'Cyber City Core Skyline Tower',
+        meta: ['IT / ITeS Corporate Hub', 'Teal Curtain Wall + Violet LED'],
+        desc: 'High-rise tower in the Building 10 complex overlooking the DLF CyberHub amphitheater plaza.',
+        secLabel: 'Companies & Workspaces',
+        tenants: ['Global Technology GCCs', 'Enterprise Consulting', 'Managed Workspaces', 'Energy & Infrastructure Firms'],
+        visit: { pos: [40, 0.05, -28.0], yaw: 0, pitch: 0.22 },
+      },
+      Bldg_9: {
+        title: 'DLF Building 9 (9A & 9B)',
+        sub: 'Twin Mirror-Image Glass Towers',
+        meta: ['G + 15/16 Floors', 'Central Reflecting Pool'],
+        desc: 'Matched pair of blue-silver reflective glass towers linked by a circular pathway and glowing water body.',
+        secLabel: 'Companies & Workspaces',
+        tenants: ['Software Services Firms', 'Digital Tech Providers', 'Financial Shared Services', 'Management & Analytics'],
+        visit: { pos: [-52, 0.05, -33.0], yaw: Math.PI / 2, pitch: 0.20 },
+      },
+      CyberGreen: {
+        title: 'DLF Cyber Greens (Towers A–E)',
+        sub: 'LEED Platinum Campus · Mohit Gujral',
+        meta: ['10–18 Storeys', 'Stone Fins + Green Podiums'],
+        desc: 'Campus-style IT/ITeS complex combining warm earthy stone facades with landscaped courtyards.',
+        secLabel: 'Key Occupants & Sectors',
+        tenants: ['Freecharge Payment Tech', 'Samsung C&T', 'Telecom Enterprises', 'Engineering Consultancies'],
+        visit: { pos: [52, 0.05, 10.0], yaw: -1.1, pitch: 0.16 },
+      },
+      Infinity: {
+        title: 'Infinity Tower (A, B, C) & DLF Forum',
+        sub: 'High-Density Corporate Block · Hafeez Contractor',
+        meta: ['10–12 Storeys', 'Light-Blue Ribbon Glazing'],
+        desc: 'Interconnected corporate blocks offering massive contiguous floor plates and startup co-working hubs.',
+        secLabel: 'Companies & Workspaces',
+        tenants: ['WeWork DLF Forum', 'IT & SaaS Companies', 'Digital Agencies', 'Logistics & Sourcing'],
+        visit: { pos: [-4, 0.05, -52.0], yaw: 0, pitch: 0.18 },
+      },
+      CyberHub: {
+        title: 'DLF CyberHub',
+        sub: 'Open-Air Dining, Retail & Amphitheater',
+        meta: ['Brick, Steel & Timber', 'Warm Bistro Lighting'],
+        desc: 'Gurugram’s iconic semi-open-air social destination featuring staggered storefronts, live-event amphitheater, and retail.',
+        secLabel: 'Popular Restaurants, Cafés & Brands',
+        tenants: ['Cyber Hub Social', 'The Drunken Botanist', 'Diablo', 'P.F. Chang’s', 'Viet:Nom', 'Burma Burma', 'SodaBottleOpenerWala', 'Dhaba Estd 1986', 'PAUL', 'Big Chill Cakery', 'Bira 91 Taproom', 'Wagamama', 'Uniqlo', 'Decathlon', 'Marks & Spencer', 'Crossword', 'Smaaash'],
+        visit: { pos: [11, 0.24, 15.2], yaw: 0, pitch: -0.04 },
+      },
+      Metro: {
+        title: 'DLF Cyber City Rapid Metro',
+        sub: 'Elevated Corridor & Skywalk Station',
+        meta: ['Rapid Metro Gurugram', 'Direct CyberHub Skywalk'],
+        desc: 'Elevated concrete viaduct and curved glass station connecting NH-48 commuters directly into DLF CyberHub.',
+        secLabel: 'Transit Highlights',
+        tenants: ['Rapid Metro Line', 'CyberHub Skywalk Bridge', 'Elevator Landing', 'NH-48 Access'],
+        visit: { pos: [26, 0.05, 44.0], yaw: 0.35, pitch: 0.14 },
+      },
+    };
+
+    function resolveBuildingInfo(name) {
+      if (!name) return null;
+      if (name.startsWith('Gateway_')) return BUILDING_DIRECTORY.Gateway;
+      if (name.startsWith('Bldg_10A') || name.startsWith('Bldg_10C')) return BUILDING_DIRECTORY.Bldg_10A;
+      if (name.startsWith('Bldg_10B')) return BUILDING_DIRECTORY.Bldg_10B;
+      if (name.startsWith('Bldg_9') || name.startsWith('Bldg9_')) return BUILDING_DIRECTORY.Bldg_9;
+      if (name.startsWith('CyberGreen_')) return BUILDING_DIRECTORY.CyberGreen;
+      if (name.startsWith('Infinity_')) return BUILDING_DIRECTORY.Infinity;
+      if (name.startsWith('CH_') || name.startsWith('Amphi_')) return BUILDING_DIRECTORY.CyberHub;
+      if (name.startsWith('Station_') || name.startsWith('Skywalk_') || name.startsWith('Metro')) return BUILDING_DIRECTORY.Metro;
+      return null;
+    }
+
+    const infoCard = document.getElementById('info-card');
+    let activeVisitTarget = null;
+    function openInfoCard(info) {
+      if (!info) return;
+      document.getElementById('info-title').textContent = info.title;
+      document.getElementById('info-sub').textContent = info.sub;
+      document.getElementById('info-desc').textContent = info.desc;
+      document.getElementById('info-sec-label').textContent = info.secLabel;
+      document.getElementById('info-meta').innerHTML = info.meta.map((m) => `<span class="info-chip">${m}</span>`).join('');
+      document.getElementById('info-list').innerHTML = info.tenants.map((t) => `<span class="tenant-tag">${t}</span>`).join('');
+      activeVisitTarget = info.visit;
+      infoCard.classList.add('open');
+    }
+    document.getElementById('info-close').addEventListener('click', () => infoCard.classList.remove('open'));
+    document.getElementById('info-visit').addEventListener('click', () => {
+      if (!activeVisitTarget) return;
+      if (state.planeMode) togglePlaneMode();
+      state.pos.set(...activeVisitTarget.pos);
+      state.yaw = activeVisitTarget.yaw;
+      state.charYaw = activeVisitTarget.yaw;
+      state.pitch = activeVisitTarget.pitch;
+      state.velY = 0;
     });
-    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') infoCard.classList.remove('open');
+    });
+
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      dragging = true; downX = e.clientX; downY = e.clientY; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && document.pointerLockElement !== renderer.domElement) {
+        pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(clickableMeshes, false);
+        for (const h of hits) {
+          const info = resolveBuildingInfo(h.object.name);
+          if (info) { openInfoCard(info); break; }
+        }
+      }
+      dragging = false;
+    });
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === renderer.domElement) {
         state.yaw -= e.movementX * 0.0028;
