@@ -80,3 +80,25 @@ jobs:
           print(f"| Total Size | {plan['total_mb']:.3f} MB ({plan['r2_free_tier_pct']:.4f}% of 10 GB R2 free tier) |")
           print(f"| Projected 2,700 NCR Tiles | {plan['projected_2700_ncr_gb']:.3f} GB ({plan['projected_2700_free_tier_pct']:.1f}% of free tier) |")
           PY
+
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Strict TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Vite production build
+        run: npm run build

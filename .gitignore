@@ -5,6 +5,8 @@ Thumbs.db
 __pycache__/
 data/cache/
 build/
+node_modules/
+dist/
 
 # wrangler files
 .wrangler

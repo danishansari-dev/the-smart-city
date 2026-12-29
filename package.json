@@ -1,0 +1,22 @@
+{
+  "name": "the-smart-city",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "description": "Open-source interactive 3D digital twin of DLF CyberHub, Cyber City, NH-48 & Rapid Metro (Gurugram)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build && node scripts/copy-static.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "0.169.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.169.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}
