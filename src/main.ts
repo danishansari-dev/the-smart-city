@@ -26,6 +26,7 @@ import { plane } from './player/planeController';
 import { resolveCollisions } from './player/walkController';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
+import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
   detectZone, drawMinimap, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
 } from './ui/hud';
@@ -406,8 +407,21 @@ function animate() {
     }
     const vLen = Math.hypot(vx, vz) || 1;
     const speedMul = n.waveTimer > 0 ? 0.15 : 1.0;
-    n.hx += (vx / vLen) * n.speedM * speedMul * dt;
-    n.hz += (vz / vLen) * n.speedM * speedMul * dt;
+    // Gently blend Yuka MIT autonomous steering velocity (separation + table avoidance)
+    const ya = n.yukaAgent;
+    if (ya) {
+      ya.vehicle.position.set(n.hx, 0, n.hz);
+      const yvx = ya.vehicle.velocity.x;
+      const yvz = ya.vehicle.velocity.z;
+      const yl = Math.hypot(yvx, yvz);
+      if (yl > 0.05) {
+        vx = vx * 0.65 + (yvx / yl) * 0.35;
+        vz = vz * 0.65 + (yvz / yl) * 0.35;
+      }
+    }
+    const nvLen = Math.hypot(vx, vz) || 1;
+    n.hx += (vx / nvLen) * n.speedM * speedMul * dt;
+    n.hz += (vz / nvLen) * n.speedM * speedMul * dt;
     // Clamp softly near promenade bounds
     n.g.position.set(n.hx, n.path.y, n.hz);
 
@@ -435,6 +449,7 @@ function animate() {
       n.armR.rotation.x = sw * 0.72;
     }
   }
+  updateYukaCrowd(dt, state.pos.x, state.pos.z, !state.planeMode && state.pos.y < 2.2);
   // Natural forward eating motion for seated café guests!
   for (const d of diners) {
     if (d.pose === 'eat') {
@@ -650,4 +665,5 @@ function animate() {
 
 initHeroLoader();
 initGisStreamer(() => {});
+initYukaCrowd(npcs, tableColliders);
 animate();

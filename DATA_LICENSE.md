@@ -3,8 +3,12 @@
 To keep open-source contributions clean and legally safe, **The Smart City** separates licensing across three domains:
 
 ## 1. Source Code & Original Hand-Built 3D Assets — **MIT License**
-- Applies to: `index.html`, `scripts/`, `DLF_CyberCity.blend`, `cybercity.glb`, documentation, and original procedural Web Audio synthesis.
+- Applies to: `index.html`, `src/`, `scripts/`, `DLF_CyberCity.blend`, `cybercity.glb`, documentation, and original procedural Web Audio synthesis.
 - License: [MIT License](LICENSE).
+- Third-party runtime libraries:
+  - `three` (`0.169.0`) — **MIT License**
+  - `yuka` (`0.7.8`) — **MIT License** (autonomous pedestrian steering & obstacle avoidance)
+  - `@dimforge/rapier3d-compat` (`0.21.0`, lazy-loaded) — **Apache-2.0 License** (when Drive Mode is enabled)
 
 ## 2. Geospatial Building Footprints, Roads & Heights — **ODbL 1.0**
 - Applies to: `data/tiles/*`, `tiles/*`, `data/hero_exclusion_mask.geojson`, `data/world_origin.json`.

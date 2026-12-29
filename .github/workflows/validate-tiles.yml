@@ -100,5 +100,8 @@ jobs:
       - name: Strict TypeScript check
         run: npx tsc --noEmit
 
+      - name: Run headless Vitest suite
+        run: npm test
+
       - name: Vite production build
         run: npm run build

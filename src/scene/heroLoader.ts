@@ -13,6 +13,7 @@ import {
 import { birds, metroBeamMat, metroBeamMesh, npcGroup, npcs, diners } from '../living/npcs';
 import { resolveBuildingInfo } from '../gis/landmarks';
 import { batchStaticMeshesByQuadrant } from './quadrantBatcher';
+import { createIndianVehicle } from '../living/vehicleKit';
 
 export function initHeroLoader(): void {
 // Load exported DLF Cyber City .glb
@@ -275,6 +276,32 @@ loader.load(
         headMeshes, tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
       });
     });
+
+    // Spawn authentic MIT Gurugram mixed NH-48 traffic (CNG Auto-Rickshaws, AC City Buses, Motorcycles & SUVs)
+    // right into carGroups so they automatically share braking, horns, headlight cones, hazards & contact shadows!
+    const indianMix: Array<[Parameters<typeof createIndianVehicle>[0], number, number, number, number]> = [
+      ['auto', -72, 22.5, -1, 0x0b7a3b],
+      ['auto',  56, 39.5,  1, 0x0b7a3b],
+      ['bus',   18, 26.2, -1, 0x0f766e],
+      ['bus',  -42, 35.8,  1, 0xea580c],
+      ['bike', -18, 22.5, -1, 0xef4444],
+      ['bike',  92, 26.2, -1, 0x2563eb],
+      ['bike',  -6, 39.5,  1, 0xf59e0b],
+      ['bike',  76, 35.8,  1, 0x10b981],
+      ['suv',  -98, 26.2, -1, 0x334155],
+      ['suv',   28, 39.5,  1, 0x991b1b],
+    ];
+    for (const [kind, sx, lz, dir, col] of indianMix) {
+      // Avoid spawning directly on top of an existing Blender car in the same lane
+      const clash = carGroups.some(
+        (ex) => Math.abs(ex.laneZ - lz) < 1.5 && Math.abs((ex.homeX + ex.group.position.x) - sx) < 12.5,
+      );
+      if (clash) continue;
+      const v = createIndianVehicle(kind, sx, lz, dir, col);
+      v.localFwd = true;
+      scene.add(v.group);
+      carGroups.push(v);
+    }
 
     // (C1) Shared InstancedMesh asphalt headlight cones, front+rear amber hazard blinkers & ground contact shadows (+3 small calls)
     if (carGroups.length > 0) {

@@ -79,6 +79,8 @@ export interface CarGroupEntry {
   blockedTimer: number;
   hornCooldown: number;
   blockedByPlayer: boolean;
+  localFwd?: boolean;
+  hornProfile?: 'auto' | 'bus' | 'bike' | 'car';
 }
 
 export interface StationStructEntry {
