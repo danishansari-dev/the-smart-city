@@ -5,6 +5,7 @@ Thumbs.db
 __pycache__/
 data/cache/
 build/
+raw_assets/
 node_modules/
 dist/
 

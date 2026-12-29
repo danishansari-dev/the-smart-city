@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CarGroupEntry, ColliderBox, TableCollider } from '../state/types';
 import { loadRapier, type RapierModule } from './rapierLoader';
 import { createIndianVehicle } from '../living/vehicleKit';
+import { instantiateVehicleModel, loadVehicleGlb } from '../living/vehicleModels';
 
 export type DriveVehicleKind = 'suv' | 'auto';
 
@@ -223,6 +224,7 @@ export class DriveModeController {
 
   public kmh = 0;
   public isDrifting = false;
+  public isBraking = false;
   public isFlipped = false;
   public steerAngle = 0;
   public impactDv = 0;
@@ -377,23 +379,28 @@ export class DriveModeController {
       this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
     });
 
-    // Subtle player headlight cone quad attached straight to the chassis
-    const cg = new THREE.PlaneGeometry(kind === 'auto' ? 2.4 : 4.4, 12.5);
-    cg.rotateX(-Math.PI / 2);
-    const cm = new THREE.MeshBasicMaterial({
-      color: 0xffe9be,
-      transparent: true,
-      opacity: 0.14,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      toneMapped: false,
-    });
-    const cone = new THREE.Mesh(cg, cm);
-    cone.position.set(0, -0.44, kind === 'auto' ? 7.2 : 8.2);
-    this.visualRoot.add(cone);
-    this.playerCone = cone;
+    // Upgrade player SUV visually with debadged CC-BY 4.0 sports_coupe.glb asynchronously
+    if (kind === 'suv') {
+      const targetRoot = this.visualRoot;
+      const fallbackGroup = entry.group;
+      void loadVehicleGlb('sports_coupe').then((tpl) => {
+        if (!tpl || this.activeKind !== 'suv' || this.visualRoot !== targetRoot) return;
+        const prep = instantiateVehicleModel('sports_coupe', tpl, 0x0284c7);
+        prep.root.position.set(0, -0.52, 0);
+        fallbackGroup.visible = false;
+        targetRoot.add(prep.root);
+        // Attach custom GLB headlight/taillight meshes for brake bloom
+        this.visualEntry = {
+          ...entry,
+          headMeshes: prep.headMeshes,
+          tailMeshes: prep.tailMeshes,
+          wheelMeshes: [],
+        };
+      });
+    }
+
+    // Legacy flat quad disabled (superseded by 4-layer GTA volumetric Fresnel rig + SpotLight)
+    this.playerCone = null;
 
     this.accumulator = 0;
     this.smoothSteer = 0;
@@ -517,12 +524,13 @@ export class DriveModeController {
         wm.mesh.rotateY(-dDist / wm.radius);
       }
       const braking = handbrake || (throttle < -0.1 && this.speedMs > 1.0);
+      this.isBraking = braking;
       const reversing = throttle < -0.1 && this.speedMs < -0.25;
       for (const tm of this.visualEntry.tailMeshes) {
         const mat = tm.material as THREE.MeshStandardMaterial | undefined;
         if (mat && 'emissiveIntensity' in mat) {
-          mat.emissive.setHex(reversing ? 0xf8fafc : 0xff2a1e);
-          mat.emissiveIntensity = braking ? 3.5 : (reversing ? 2.8 : 1.7);
+          mat.emissive.setHex(reversing ? 0xf8fafc : 0xff180c);
+          mat.emissiveIntensity = braking ? 5.8 : (reversing ? 3.5 : 2.2);
         }
       }
     }
