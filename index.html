@@ -920,7 +920,7 @@
       cloudMat.color.setHex(m.clouds);
       rainDrops.visible = m.rain;
       upgradedGlassMats.forEach((gm) => {
-        gm.emissiveIntensity = m.winEmit;
+        gm.emissiveIntensity = m.winEmit * (gm.userData?.gisEmitMul ?? 1.0);
         gm.emissive.setHex(m.winTint);
       });
       accentLightMats.forEach((am) => { am.emissiveIntensity = m.stripEmit; });
@@ -1755,7 +1755,7 @@
 
     function renderControlsBar() {
       if (state.planeMode) {
-        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
+        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
       } else {
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
       }
@@ -2237,13 +2237,123 @@
     };
     const gisTmpCam = new THREE.Vector3();
 
+    // Shared procedural lit window facade materials for streamed GIS tiles (0 extra draw calls, uses TEXCOORD_0 world-meter UVs!)
+    let gisMatBundle = null;
+    function makeGisFacadeTex(kind) {
+      const w = 512, h = 512;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      const rows = kind === 'office' ? 10 : (kind === 'res' ? 9 : 8);
+      const cols = kind === 'office' ? 8 : (kind === 'res' ? 6 : 6);
+      let s = (kind === 'office' ? 101 : kind === 'res' ? 211 : 307) * 9973;
+      const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+
+      // Base cladding & structural spandrels
+      if (kind === 'office') {
+        ctx.fillStyle = '#0e1726';
+      } else if (kind === 'res') {
+        ctx.fillStyle = '#6f655b';
+      } else if (kind === 'comm') {
+        ctx.fillStyle = '#5c5852';
+      } else {
+        ctx.fillStyle = '#383d46';
+      }
+      ctx.fillRect(0, 0, w, h);
+
+      const cw = w / cols, ch = h / rows;
+      // Draw crisp floor slab lines
+      ctx.fillStyle = kind === 'office' ? '#1c293d' : (kind === 'res' ? '#8c8176' : '#746e66');
+      for (let r = 0; r < rows; r++) {
+        ctx.fillRect(0, r * ch, w, kind === 'office' ? 5 : 7);
+      }
+
+      if (kind === 'utility') {
+        // Subtle architectural panel seams only (no bright windows on sheds/warehouses)
+        ctx.fillStyle = '#2b3038';
+        for (let cc = 0; cc < cols; cc++) ctx.fillRect(cc * cw, 0, 2, h);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1 / 20, 1 / 24);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      const litProb = kind === 'office' ? 0.56 : (kind === 'comm' ? 0.48 : 0.42);
+      const px = kind === 'office' ? 4 : 8;
+      const py = kind === 'office' ? 9 : 11;
+      for (let r = 0; r < rows; r++) {
+        for (let cc = 0; cc < cols; cc++) {
+          const isLit = rand() < litProb;
+          if (isLit) {
+            const p = rand();
+            if (kind === 'office') {
+              ctx.fillStyle = p < 0.52 ? '#ffe1a6' : (p < 0.80 ? '#93c5fd' : '#e0f2fe');
+            } else if (kind === 'res') {
+              ctx.fillStyle = p < 0.72 ? '#ffcf7d' : '#fff1cc';
+            } else {
+              ctx.fillStyle = p < 0.60 ? '#ffd793' : '#bae6fd';
+            }
+          } else {
+            ctx.fillStyle = kind === 'office' ? '#16253b' : '#262b35';
+          }
+          ctx.fillRect(cc * cw + px, r * ch + py, cw - px * 2, ch - py * 1.6);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      // GLB wall UVs are real world meters -> 1 repeat ≈ 24m wide × 30m tall (~8-10 floors)
+      tex.repeat.set(1 / 24, 1 / 30);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function getGisMatBundle() {
+      if (gisMatBundle) return gisMatBundle;
+      const tm = TIME_MODES[timeOrder[timeIdx]];
+      const tOff = makeGisFacadeTex('office');
+      const tComm = makeGisFacadeTex('comm');
+      const tRes = makeGisFacadeTex('res');
+      const tUtil = makeGisFacadeTex('utility');
+      const make = (name, tex, opts) => {
+        const mat = new THREE.MeshStandardMaterial({
+          name,
+          map: tex || null,
+          color: opts.color,
+          metalness: opts.metalness,
+          roughness: opts.roughness,
+          vertexColors: opts.vertexColors ?? true,
+          emissive: opts.emissive ? new THREE.Color(tm.winTint) : new THREE.Color(0x000000),
+          emissiveMap: opts.emissive ? tex : null,
+          emissiveIntensity: opts.emissive ? tm.winEmit * (opts.emitMul ?? 0.65) : 0,
+        });
+        mat.userData.sharedGis = true;
+        mat.userData.gisEmitMul = opts.emitMul ?? 0.65;
+        if (opts.emissive) upgradedGlassMats.push(mat);
+        return mat;
+      };
+      gisMatBundle = {
+        mat_glass_office: make('mat_glass_office', tOff, { color: 0xdbeafe, metalness: 0.72, roughness: 0.20, emissive: true, emitMul: 0.92 }),
+        mat_concrete_commercial: make('mat_concrete_commercial', tComm, { color: 0xf1ece3, metalness: 0.16, roughness: 0.62, emissive: true, emitMul: 0.68 }),
+        mat_residential: make('mat_residential', tRes, { color: 0xf5ebe0, metalness: 0.08, roughness: 0.72, emissive: true, emitMul: 0.62 }),
+        mat_utility_low: make('mat_utility_low', tUtil, { color: 0xcbd5e1, metalness: 0.05, roughness: 0.88, emissive: false }),
+        mat_roof_cap: make('mat_roof_cap', null, { color: 0x3a4250, metalness: 0.05, roughness: 0.92, emissive: false }),
+        mat_lod2_walls: make('mat_lod2_walls', tComm, { color: 0xf8fafc, metalness: 0.28, roughness: 0.52, emissive: true, emitMul: 0.72 }),
+        mat_lod2_roof: make('mat_lod2_roof', null, { color: 0x3a4250, metalness: 0.05, roughness: 0.92, emissive: false }),
+      };
+      return gisMatBundle;
+    }
+
     function disposeTileGroup(grp) {
       if (!grp) return;
       grp.traverse((obj) => {
         if (obj.isMesh) {
           obj.geometry?.dispose?.();
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m?.dispose?.());
-          else obj.material?.dispose?.();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m && !m.userData?.sharedGis) m.dispose?.(); });
         }
       });
       grp.parent?.remove(grp);
@@ -2322,8 +2432,13 @@
             const grp = gltf.scene;
             grp.name = `GIS_${tile.id}_L${targetLod}`;
             grp.position.set(tile.dx, 0, -tile.dy);
+            const gisMats = getGisMatBundle();
             grp.traverse((obj) => {
               if (obj.isMesh) {
+                const origName = obj.material?.name || '';
+                if (gisMats[origName]) {
+                  obj.material = gisMats[origName];
+                }
                 obj.castShadow = false;
                 obj.receiveShadow = false;
                 obj.frustumCulled = true;
@@ -2461,23 +2576,25 @@
         const altInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
         const boosting = keys['ShiftLeft'] || keys['ShiftRight'];
         const braking = keys['AltLeft'] || keys['AltRight'] || keys['KeyQ'];
+        const holdingStop = !!keys['Space'];
 
         // Smooth eased yaw rate driving symmetric wing bank
-        const yawTarget = turnInput * TURN_RATE;
-        state.planeYawRate += (yawTarget - state.planeYawRate) * (1 - Math.exp(-7.0 * dt));
+        const yawTarget = holdingStop ? 0 : (turnInput * TURN_RATE);
+        state.planeYawRate += (yawTarget - state.planeYawRate) * (1 - Math.exp(-(holdingStop ? 14.0 : 7.0) * dt));
         state.charYaw += state.planeYawRate * dt;
 
-        // Persistent cruise speed with temporary Shift boost / Alt-Q brake
+        // Hold Space = instant air-brake hover stop; release Space = smoothly resumes cruise!
         const baseCruise = state.planeThrottle;
-        const targetSpeed = baseCruise * (braking ? 0.30 : (boosting ? 1.85 : 1.0));
-        const speedEase = targetSpeed > state.planeSpeed ? 2.6 : 4.2;
+        const targetSpeed = holdingStop ? 0 : (baseCruise * (braking ? 0.30 : (boosting ? 1.85 : 1.0)));
+        const speedEase = holdingStop ? 16.0 : (targetSpeed > state.planeSpeed ? 2.6 : 4.2);
         state.planeSpeed += (targetSpeed - state.planeSpeed) * (1 - Math.exp(-speedEase * dt));
-        if (baseCruise === 0 && !boosting && state.planeSpeed < 0.25) state.planeSpeed = 0;
+        if ((holdingStop || (baseCruise === 0 && !boosting)) && Math.abs(state.planeSpeed) < 0.25) state.planeSpeed = 0;
 
-        // sqrt(speed)-scaled climb rate eased smoothly (hovering plane still climbs cleanly)
+        // sqrt(speed)-scaled climb rate eased smoothly (zeroed instantly while holding Space)
         const climbScale = Math.max(0.6, Math.sqrt(Math.max(1, state.planeSpeed) / DEFAULT_CRUISE));
-        const climbTarget = altInput * CLIMB_RATE * climbScale;
-        state.planeClimbRate += (climbTarget - state.planeClimbRate) * (1 - Math.exp(-6.0 * dt));
+        const climbTarget = holdingStop ? 0 : (altInput * CLIMB_RATE * climbScale);
+        state.planeClimbRate += (climbTarget - state.planeClimbRate) * (1 - Math.exp(-(holdingStop ? 16.0 : 6.0) * dt));
+        if (holdingStop && Math.abs(state.planeClimbRate) < 0.25) state.planeClimbRate = 0;
 
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
@@ -2775,7 +2892,7 @@
       }
 
       zoneEl.textContent = state.planeMode
-        ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m`
+        ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m${keys['Space'] ? ' · Stopped' : ''}`
         : detectZone(state.pos.x, state.pos.z);
       drawMinimap();
       if (ENABLE_DEBUG) renderer.info.reset();
