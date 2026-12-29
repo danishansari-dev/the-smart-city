@@ -13,7 +13,11 @@ GLB_PATH = ROOT / "cybercity.glb"
 
 
 def main() -> int:
-    html = HTML_PATH.read_text(encoding="utf-8")
+    sources = [HTML_PATH]
+    src_dir = ROOT / "src"
+    if src_dir.exists():
+        sources.extend(sorted(src_dir.rglob("*.ts")))
+    html = "\n".join(p.read_text(encoding="utf-8") for p in sources if p.exists())
 
     print("=== THREE.JS & LOADERS ===")
     imports = re.findall(r'["\'](https?://[^"\']*three[^"\']*)["\']', html)

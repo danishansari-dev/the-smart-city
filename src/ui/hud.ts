@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import {
+  ENABLE_GIS, carGroups, keys, metroGroup, runtime, state, teleports, timeOrder,
+} from '../state/appState';
+import { camera, composer, renderer } from '../scene/renderer';
+import { applyTimeMode } from '../scene/themes';
+import { player } from '../living/npcs';
+import { plane } from '../player/planeController';
+import { resolveCollisions } from '../player/walkController';
+
+export const btnPlane = document.getElementById('btn-plane')!;
+const controlsBar = document.getElementById('controls-bar')!;
+const btnHelpToggle = document.getElementById('btn-help-toggle')!;
+const zoneDot = document.getElementById('zone-dot')!;
+const hudBottomEl = document.querySelector('.hud-bottom');
+
+export function syncHudBottomOffsets() {
+  if (!hudBottomEl) return;
+  const rect = hudBottomEl.getBoundingClientRect();
+  const baseBottom = Math.max(58, Math.round(window.innerHeight - rect.top) + 10);
+  const attrEl = document.getElementById('gis-attribution');
+  const dbgEl = document.getElementById('debug-hud');
+  if (attrEl) attrEl.style.bottom = `${baseBottom}px`;
+  if (dbgEl) dbgEl.style.bottom = `${attrEl ? baseBottom + Math.max(24, Math.round(attrEl.getBoundingClientRect().height) + 6) : baseBottom}px`;
+}
+if (window.ResizeObserver && hudBottomEl) {
+  new ResizeObserver(() => syncHudBottomOffsets()).observe(hudBottomEl);
+}
+
+export function renderControlsBar() {
+  if (state.planeMode) {
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
+  } else {
+    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
+  }
+  requestAnimationFrame(syncHudBottomOffsets);
+}
+renderControlsBar();
+btnHelpToggle?.addEventListener('click', (e) => {
+  runtime.controlsVisible = !runtime.controlsVisible;
+  controlsBar.style.display = runtime.controlsVisible ? 'flex' : 'none';
+  btnHelpToggle.textContent = runtime.controlsVisible ? '×' : '?';
+  requestAnimationFrame(syncHudBottomOffsets);
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+
+export function togglePlaneMode() {
+  state.planeMode = !state.planeMode;
+  if (state.planeMode) {
+    player.root.visible = false;
+    plane.root.visible = !state.firstPerson;
+    // Take off smoothly right above CyberHub overlooking Gateway Tower & NH-48!
+    state.pos.set(11, Math.max(46, state.pos.y + 38), 64);
+    state.yaw = 0.08;
+    state.charYaw = 0.08;
+    state.pitch = -0.18;
+    state.planeThrottle = 28.0;
+    state.planeSpeed = 28.0;
+    state.planeYawRate = 0.0;
+    state.planeClimbRate = 0.0;
+    state.planeCamY = state.pos.y + 4.0;
+    state.camDist = 11.5;
+    btnPlane.textContent = '🚶 Walk Mode';
+    btnPlane.classList.add('primary');
+    zoneDot.style.background = '#f59e0b';
+    zoneDot.style.boxShadow = '0 0 10px #f59e0b';
+    renderControlsBar();
+  } else {
+    plane.root.visible = false;
+    player.root.visible = !state.firstPerson;
+    state.pos.set(11, 0.24, 15.2);
+    state.velY = 0;
+    state.yaw = 0;
+    state.charYaw = 0;
+    state.pitch = -0.04;
+    state.camDist = 5.6;
+    btnPlane.textContent = '✈ Plane Mode';
+    btnPlane.classList.remove('primary');
+    zoneDot.style.background = '#38bdf8';
+    zoneDot.style.boxShadow = '0 0 10px #38bdf8';
+    renderControlsBar();
+  }
+  btnPlane.blur();
+}
+btnPlane?.addEventListener('click', togglePlaneMode);
+
+
+// Live 2D radar mini-map drawer
+const mmCanvas = document.getElementById('minimap') as HTMLCanvasElement;
+const mmCtx = mmCanvas.getContext('2d')!;
+export function drawMinimap() {
+  const w = mmCanvas.width, h = mmCanvas.height;
+  mmCtx.clearRect(0, 0, w, h);
+  mmCtx.fillStyle = 'rgba(10, 16, 30, 0.92)';
+  mmCtx.fillRect(0, 0, w, h);
+
+  // World bounds: X -110..110, Z -95..70
+  const toX = (wx: number) => ((wx + 110) / 220) * w;
+  const toY = (wz: number) => ((wz + 95) / 165) * h;
+
+  // NH-48 Boulevard
+  mmCtx.fillStyle = '#334155';
+  mmCtx.fillRect(0, toY(18), w, toY(44) - toY(18));
+  // Rapid Metro viaduct line
+  mmCtx.strokeStyle = '#06b6d4';
+  mmCtx.lineWidth = 2;
+  mmCtx.beginPath(); mmCtx.moveTo(0, toY(52)); mmCtx.lineTo(w, toY(52)); mmCtx.stroke();
+  // CyberHub Plaza
+  mmCtx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+  mmCtx.fillRect(toX(-26), toY(-26), toX(48) - toX(-26), toY(15) - toY(-26));
+  mmCtx.strokeStyle = '#fbbf24';
+  mmCtx.lineWidth = 1;
+  mmCtx.strokeRect(toX(-26), toY(-26), toX(48) - toX(-26), toY(15) - toY(-26));
+
+  // Tower footprints
+  const towers: Array<[number, number, number, number, string]> = [
+    [-24, -38, 22, 14, '#2dd4bf'], [12, -48, 22, 18, '#38bdf8'], [40, -46, 20, 18, '#a78bfa'],
+    [68, -34, 19, 17, '#fbbf24'], [-68, -18, 21, 18, '#60a5fa'], [-68, -48, 23, 20, '#60a5fa'],
+    [68, 2, 20, 19, '#86efac'], [-4, -72, 24, 19, '#38bdf8'],
+  ];
+  towers.forEach(([tx, tz, sx, sz, col]) => {
+    mmCtx.fillStyle = col;
+    mmCtx.globalAlpha = 0.72;
+    mmCtx.fillRect(toX(tx - sx/2), toY(tz - sz/2), (sx/220)*w, (sz/165)*h);
+  });
+  mmCtx.globalAlpha = 1.0;
+
+  // Live moving Rapid Metro train marker (glowing cyan bar on viaduct!)
+  const trainX = toX(-22 + metroGroup.position.x);
+  mmCtx.fillStyle = '#22d3ee';
+  mmCtx.fillRect(trainX - 6, toY(52) - 2, 12, 4);
+
+  // Player / Plane live directional marker
+  const px = toX(state.pos.x), py = toY(state.pos.z);
+  mmCtx.save();
+  mmCtx.translate(px, py);
+  mmCtx.rotate(-state.charYaw);
+  mmCtx.fillStyle = state.planeMode ? '#fbbf24' : '#38bdf8';
+  mmCtx.beginPath();
+  mmCtx.moveTo(0, -6);
+  mmCtx.lineTo(4.5, 5);
+  mmCtx.lineTo(0, 2.5);
+  mmCtx.lineTo(-4.5, 5);
+  mmCtx.closePath();
+  mmCtx.fill();
+  mmCtx.restore();
+}
+
+// Click anywhere on the Mini-Map to teleport / fly straight there!
+mmCanvas.style.cursor = 'pointer';
+mmCanvas.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const rect = mmCanvas.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const ny = (e.clientY - rect.top) / rect.height;
+  const wx = THREE.MathUtils.clamp(nx * 220 - 110, -105, 105);
+  const wz = THREE.MathUtils.clamp(ny * 165 - 95, -88, 60);
+  if (state.planeMode) {
+    state.pos.set(wx, Math.max(46, state.pos.y), wz);
+  } else {
+    const [sx, sz] = resolveCollisions(wx, wz, 0.24, 0.5);
+    state.pos.set(sx, getGroundHeight(sx, sz), sz);
+    state.velY = 0;
+    runtime.snapCamNextFrame = true;
+  }
+});
+
+// Floor height check (steps up onto CyberHub raised plaza & amphitheater)
+export function getGroundHeight(x: number, z: number): number {
+  let h = 0.05;
+  if (x >= -27 && x <= 49 && z >= -26.5 && z <= 15.8) {
+    h = 0.24;
+    const dx = x - 11, dz = z + 1.5;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 7.6) h = 0.80;
+    else if (dist < 9.4) h = 0.62;
+    else if (dist < 11.3) h = 0.46;
+    else if (dist < 13.2) h = 0.30;
+  }
+  return h;
+}
+
+export function detectZone(x: number, z: number): string {
+  if (Math.hypot(x + 24, z + 38) < 28) return 'DLF Gateway Tower · Hafeez Contractor';
+  if (Math.hypot(x - 12, z + 48) < 22) return 'Building 10A · Corporate Hub';
+  if (Math.hypot(x - 40, z + 46) < 22) return 'Building 10B · Tower Plaza';
+  if (Math.hypot(x - 68, z + 34) < 22) return 'Building 10C · Cyber City';
+  if (Math.hypot(x + 4, z + 72) < 26) return 'Infinity Tower · DLF Forum';
+  if (Math.hypot(x - 68, z - 2) < 24) return 'Cyber Greens · Mohit Gujral';
+  if (Math.hypot(x + 68, z + 33) < 28) return 'Building 9A/9B · Twin Towers';
+  if (Math.hypot(x - 11, z + 1.5) < 13.5) return 'DLF CyberHub · Amphitheater';
+  if (x >= -27 && x <= 49 && z >= -26.5 && z <= 15.8) return 'DLF CyberHub · Shops & Mall';
+  if (z >= 40) return 'Rapid Metro · Cyber City Station';
+  if (z > 16 && z < 40) return 'NH-48 Boulevard';
+  if (x < -27 && z < 16) return 'DLF Gateway Tower District';
+  return 'DLF Cyber City, Gurugram';
+}
+
+// Reset stuck keys & drag state on tab blur / alt-tab
+window.addEventListener('blur', () => {
+  Object.keys(keys).forEach((k) => { keys[k] = false; });
+  runtime.dragging = false;
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    Object.keys(keys).forEach((k) => { keys[k] = false; });
+    runtime.dragging = false;
+  }
+});
+
+// Input listeners
+window.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'AltLeft', 'AltRight'].includes(e.code)) {
+    e.preventDefault();
+  }
+  keys[e.code] = true;
+  if (e.code === 'KeyV' && !state.planeMode) toggleCameraMode();
+  if (e.code === 'KeyP') togglePlaneMode();
+  if (e.code === 'Space' && !state.planeMode && state.onGround) {
+    state.velY = 8.4;
+    state.onGround = false;
+  }
+});
+window.addEventListener('keyup', (e: KeyboardEvent) => { keys[e.code] = false; });
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+
+const btnGis = document.getElementById('btn-gis');
+if (btnGis) {
+  if (ENABLE_GIS) {
+    btnGis.classList.add('primary');
+    btnGis.textContent = 'Hero Only';
+  }
+  btnGis.addEventListener('click', () => {
+    const u = new URL(window.location.href);
+    if (ENABLE_GIS) {
+      u.searchParams.delete('gis');
+    } else {
+      u.searchParams.set('gis', '1');
+    }
+    window.location.assign(u.toString());
+  });
+}
+
+export const btnTime = document.getElementById('btn-time')!;
+btnTime?.addEventListener('click', () => {
+  runtime.timeIdx = (runtime.timeIdx + 1) % timeOrder.length;
+  applyTimeMode(timeOrder[runtime.timeIdx]);
+  btnTime.blur();
+});
+
+export const btnCam = document.getElementById('btn-cam')!;
+export function toggleCameraMode() {
+  state.firstPerson = !state.firstPerson;
+  if (state.planeMode) {
+    plane.root.visible = !state.firstPerson;
+    player.root.visible = false;
+  } else {
+    player.root.visible = !state.firstPerson;
+  }
+  btnCam.textContent = state.firstPerson ? '1st Person' : '3rd Person';
+  btnCam.blur();
+}
+btnCam?.addEventListener('click', toggleCameraMode);
+
+document.getElementById('btn-lock')?.addEventListener('click', (e) => {
+  renderer.domElement.requestPointerLock?.();
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+
+const tpBtns = document.querySelectorAll('[data-tp]');
+tpBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (state.planeMode) togglePlaneMode();
+    const t = teleports[(btn as HTMLElement).dataset.tp ?? ""];
+    if (!t) return;
+    tpBtns.forEach((b) => b.classList.toggle('primary', b === btn));
+    state.pos.set(...t.pos);
+    state.yaw = t.yaw;
+    state.charYaw = t.yaw;
+    state.pitch = t.pitch;
+    state.velY = 0;
+    runtime.snapCamNextFrame = true;
+    (btn as HTMLElement).blur();
+  });
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  syncHudBottomOffsets();
+});
