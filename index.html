@@ -35,11 +35,11 @@
     .left-stack { display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
     #minimap-wrap {
       pointer-events: auto;
-      width: 138px; height: 122px; border-radius: 12px; overflow: hidden;
+      width: 118px; height: 104px; border-radius: 12px; overflow: hidden;
       background: rgba(9, 14, 26, 0.86); border: 1px solid rgba(148, 163, 184, 0.25);
       box-shadow: 0 8px 24px rgba(0,0,0,0.4); position: relative;
     }
-    #minimap { display: block; width: 138px; height: 122px; }
+    #minimap { display: block; width: 118px; height: 104px; }
     .zone-pill {
       pointer-events: auto;
       display: inline-flex; align-items: center; gap: 10px;
@@ -169,8 +169,8 @@
         <span class="zone-dot" id="zone-dot"></span>
         <span id="zone-name">DLF CyberHub · Shops & Mall</span>
       </div>
-      <div id="minimap-wrap" title="Cyber City Live Map">
-        <canvas id="minimap" width="138" height="122"></canvas>
+      <div id="minimap-wrap" title="The Smart City Live Map">
+        <canvas id="minimap" width="118" height="104"></canvas>
       </div>
     </div>
     <div class="teleports">
@@ -236,10 +236,10 @@
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.72;
 
-    // Refined filmic bloom for crisp sparkling windows, crown halos & signage
+    // Subtle filmic bloom (keeps glowing neon crowns crisp without blowing out lobbies or canopy!)
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.16, 0.38, 0.88);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.30, 0.94);
     composer.addPass(bloom);
 
     // Dynamic sky dome shader supporting Day / Sunset / Night
@@ -314,8 +314,8 @@
         fog: 0x6b3f58, fogDensity: 0.0017,
         hemiSky: 0xd99e8f, hemiGround: 0x452b2d, hemiInt: 1.05,
         sunCol: 0xffb976, sunInt: 1.85, fillInt: 0.65,
-        envInt: 0.85, exposure: 1.05, bloom: 0.22,
-        winEmit: 1.30, winTint: 0xffdfa8, stripEmit: 1.75,
+        envInt: 0.85, exposure: 1.02, bloom: 0.13,
+        winEmit: 1.15, winTint: 0xffdfa8, stripEmit: 1.35,
         stars: 0.25, dust: 0xffc88a, dustOp: 0.55,
         clouds: 0xf6b99c, rain: false,
         disc: { colA: '#fff4d6', colB: '#ff7e47', y: 34, size: 78, striped: false },
@@ -350,8 +350,8 @@
         fog: 0x111a33, fogDensity: 0.0020,
         hemiSky: 0x6b8cff, hemiGround: 0x252a38, hemiInt: 0.92,
         sunCol: 0xcad8ff, sunInt: 0.78, fillInt: 0.50,
-        envInt: 0.52, exposure: 1.08, bloom: 0.26,
-        winEmit: 1.85, winTint: 0xdcecff, stripEmit: 2.0,
+        envInt: 0.52, exposure: 1.04, bloom: 0.17,
+        winEmit: 1.55, winTint: 0xdcecff, stripEmit: 1.55,
         stars: 1.0, dust: 0x93c5fd, dustOp: 0.4,
         clouds: 0x1e2c4a, rain: false,
         disc: { colA: '#f8fafc', colB: '#cbd5e1', y: 92, size: 42, striped: false },
@@ -1005,21 +1005,21 @@
       const armL = makeArm(-0.23);
       const armR = makeArm(0.23);
 
-      // Special authentic poses: talking on smartphone OR dining!
+      // Positive X rotation moves downward -Y arms FORWARD toward -Z (table/face/phone)!
       if (pose === 'call') {
-        armR.rotation.set(-2.35, 0, -0.38);
+        armR.rotation.set(2.35, 0, -0.34);
         const phone = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.015), matPhone);
         phone.position.set(0.03, -0.49, -0.02);
         armR.add(phone);
       } else if (pose === 'text') {
-        armL.rotation.set(-0.95, 0, 0.22);
-        armR.rotation.set(-0.95, 0, -0.22);
+        armL.rotation.set(0.95, 0, 0.22);
+        armR.rotation.set(0.95, 0, -0.22);
         const phone = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.016), matPhone);
         phone.position.set(0, -0.47, -0.04);
         armR.add(phone);
       } else if (pose === 'eat') {
-        armL.rotation.set(-0.85, 0, 0.12);
-        armR.rotation.set(-1.15, 0, -0.15);
+        armL.rotation.set(0.92, 0, 0.14);
+        armR.rotation.set(1.18, 0, -0.16);
       }
 
       return { g, legL, legR, armL, armR, pose };
@@ -1092,12 +1092,12 @@
       npcGroup.add(g);
     }
 
-    // 18 walking NPCs along CyberHub promenade & NH-48 (some talking on phone, some scrolling, some with office bags!)
+    // Keep walking paths in open promenade lanes completely clear of umbrella tables & chairs!
     const walkPaths = [
-      { ax: -4, az: 11, bx: 26, bz: 11, y: 0.24 },
-      { ax: -3, az: -12, bx: 25, bz: -12, y: 0.24 },
-      { ax: -4, az: -10, bx: -4, bz: 10, y: 0.24 },
-      { ax: 26, az: -10, bx: 26, bz: 10, y: 0.24 },
+      { ax: -0.2, az: 12.6, bx: 22.2, bz: 12.6, y: 0.24 },
+      { ax: 0.4, az: -12.8, bx: 21.6, bz: -12.8, y: 0.24 },
+      { ax: 0.2, az: -10.5, bx: 0.2, bz: 10.5, y: 0.24 },
+      { ax: 21.8, az: -10.5, bx: 21.8, bz: 10.5, y: 0.24 },
       { ax: -55, az: 16.8, bx: 55, bz: 16.8, y: 0.12 },
       { ax: -45, az: 45.2, bx: 45, bz: 45.2, y: 0.12 },
     ];
@@ -1120,11 +1120,12 @@
       npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.04 + Math.random() * 0.03, phase: Math.random() * 6.28 });
     }
 
-    // 10 realistic outdoor café umbrella tables WITH wooden chairs, food plates, coffee mugs & seated eating guests!
+    // Spaced outdoor café umbrella tables WITH wooden chairs, food plates, coffee mugs & seated eating guests!
     const tableCoords = [
-      [-5.5, 6], [-5.5, 0], [-2.5, -6], [-2.5, -12], [24.5, 6], [24.5, 0], [27.5, -6], [27.5, -12],
-      [-5.5, -6], [24.5, -12],
+      [-5.2, 6.2], [-5.2, 0.2], [-5.2, -5.8], [-5.2, -11.6],
+      [27.2, 6.2], [27.2, 0.2], [27.2, -5.8], [27.2, -11.6],
     ];
+    const tableColliders = tableCoords.map(([tx, tz]) => ({ x: tx, z: tz, r: 1.25 }));
     tableCoords.forEach(([tx, tz], idx) => {
       populateTableFood(tx, tz, idx);
       // Place 2 real chairs facing the table (+X and -X sides)
@@ -1399,6 +1400,16 @@
 
         root.traverse((obj) => {
           if (!obj.isMesh) return;
+          // Hide old generic Blender shop category signs so authentic brand signs have zero overlap behind them!
+          if (
+            obj.name.startsWith('CH_West_Dining_Shop_') ||
+            obj.name.startsWith('CH_East_Dining_Shop_') ||
+            obj.name.startsWith('CH_North_Mall_Shop_') ||
+            obj.name.includes('_SignBg_')
+          ) {
+            obj.visible = false;
+            return;
+          }
           if (resolveBuildingInfo(obj.name)) clickableMeshes.push(obj);
           obj.castShadow = obj.name.includes('Bldg_') || obj.name.includes('Gateway_') || obj.name.includes('CH_');
           obj.receiveShadow = true;
@@ -1421,23 +1432,28 @@
           } else if (obj.material) {
             const mname = obj.material.name || '';
             if (mname === 'Asphalt') {
-              obj.material.roughness = 0.30;
-              obj.material.metalness = 0.18;
+              obj.material.roughness = 0.58;
+              obj.material.metalness = 0.05;
             } else if (mname === 'SilverAlu' || mname === 'ChampagneAlu' || mname === 'DarkSteel') {
-              obj.material.metalness = 0.92;
-              obj.material.roughness = 0.16;
-              obj.material.envMapIntensity = 1.4;
-            } else if (mname === 'LaneWhite' || mname === 'Curb' || mname === 'WhiteCanopy') {
-              obj.material.emissiveIntensity = 0.0;
+              obj.material.metalness = 0.88;
+              obj.material.roughness = 0.19;
+              obj.material.envMapIntensity = 1.2;
+            } else if (mname === 'WhiteCanopy') {
+              // Satin architectural fabric — prevents blown-out white blob at night!
+              obj.material.color.setHex(0xcbd5e1);
+              obj.material.emissiveIntensity = 0.05;
               obj.material.roughness = 0.72;
+            } else if (mname === 'LaneWhite' || mname === 'Curb') {
+              obj.material.emissiveIntensity = 0.0;
+              obj.material.roughness = 0.78;
             } else if (mname === 'PlazaStone' || mname === 'PlazaBorder') {
               obj.material.color.setHex(mname === 'PlazaStone' ? 0x52483d : 0x2a282c);
               obj.material.emissiveIntensity = 0.0;
-              obj.material.roughness = 0.58;
+              obj.material.roughness = 0.64;
             } else if (mname === 'AtriumWarm' || mname === 'TowerLobby' || mname === 'MetroWin') {
-              obj.material.emissiveIntensity = 0.78;
+              obj.material.emissiveIntensity = mname === 'TowerLobby' ? 0.34 : 0.55;
               obj.material.color.setHex(mname === 'MetroWin' ? 0x264864 : 0x48321e);
-              accentLightMats.push(obj.material);
+              // Keep lobbies softly lit — don't push into bright LED strip array!
             } else if (mname === 'PoolWater') {
               obj.material.roughness = 0.05;
               obj.material.metalness = 0.5;
@@ -1544,15 +1560,16 @@
       }
     );
 
-    // Player physics & camera state
+    // Player physics & camera state (unobstructed street/sidewalk sightlines!)
     const teleports = {
       gate:    { pos: [11, 0.24, 15.2], yaw: 0, pitch: -0.04 },
-      amphi:   { pos: [11, 0.25, 8.5],  yaw: 0, pitch: -0.06 },
-      shops:   { pos: [-2.0, 0.25, 4.0], yaw: 0.45, pitch: -0.04 },
-      road:    { pos: [-18, 0.05, 31.0], yaw: -Math.PI / 2, pitch: -0.03 },
+      amphi:   { pos: [11, 0.25, 8.8],  yaw: 0, pitch: -0.06 },
+      shops:   { pos: [-1.2, 0.25, 8.5], yaw: 0.48, pitch: -0.04 },
+      road:    { pos: [-14, 0.05, 22.8], yaw: -1.32, pitch: -0.02 },
       metro:   { pos: [26, 0.05, 44.0], yaw: 0.35, pitch: 0.14 },
       gateway: { pos: [-38, 0.05, 10.0], yaw: -0.28, pitch: 0.26 },
     };
+    let snapCamNextFrame = true;
 
     const state = {
       pos: new THREE.Vector3(...teleports.gate.pos),
@@ -1578,7 +1595,7 @@
 
     function renderControlsBar() {
       if (state.planeMode) {
-        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
+        controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Thrust</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>↑</kbd>/<kbd>↓</kbd> Alt</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>P</kbd> Walk</span>';
       } else {
         controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span><span><kbd>Space</kbd> Jump</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span><span><kbd>V</kbd> Cam</span>';
       }
@@ -1864,6 +1881,7 @@
       state.charYaw = activeVisitTarget.yaw;
       state.pitch = activeVisitTarget.pitch;
       state.velY = 0;
+      snapCamNextFrame = true;
     });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') infoCard.classList.remove('open');
@@ -1920,11 +1938,13 @@
       state.firstPerson = !state.firstPerson;
       player.root.visible = !state.firstPerson;
       btnCam.textContent = state.firstPerson ? '1st Person' : '3rd Person';
+      btnCam.blur();
     }
     btnCam.addEventListener('click', toggleCameraMode);
 
-    document.getElementById('btn-lock').addEventListener('click', () => {
+    document.getElementById('btn-lock').addEventListener('click', (e) => {
       renderer.domElement.requestPointerLock?.();
+      e.currentTarget.blur();
     });
 
     document.querySelectorAll('[data-tp]').forEach((btn) => {
@@ -1937,6 +1957,7 @@
         state.charYaw = t.yaw;
         state.pitch = t.pitch;
         state.velY = 0;
+        snapCamNextFrame = true;
         btn.blur();
       });
     });
@@ -1955,9 +1976,9 @@
     const moveDir = new THREE.Vector3();
     let metroOffset = 0;
 
-    function resolveCollisions(nx, nz, py = 0.25, pad = 0.0) {
-      let x = THREE.MathUtils.clamp(nx, -125, 125);
-      let z = THREE.MathUtils.clamp(nz, -98, 70);
+    function resolveCollisions(nx, nz, py = 0.25, pad = 0.0, isPlane = false) {
+      let x = THREE.MathUtils.clamp(nx, isPlane ? -145 : -125, isPlane ? 145 : 125);
+      let z = THREE.MathUtils.clamp(nz, isPlane ? -125 : -98, isPlane ? 110 : 70);
       for (const c of colliders) {
         if (c.maxY !== undefined && py > c.maxY + pad) continue;
         if (c.minY !== undefined && py + 1.5 < c.minY) continue;
@@ -1971,6 +1992,18 @@
           else if (m === dr) x = maxX;
           else if (m === dt) z = minZ;
           else z = maxZ;
+        }
+      }
+      // Solid circular colliders for outdoor café umbrella tables & chairs when walking!
+      if (!isPlane && py < 1.35) {
+        for (const tc of tableColliders) {
+          const dx = x - tc.x, dz = z - tc.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.001 && dist < tc.r + pad) {
+            const push = (tc.r + pad) / dist;
+            x = tc.x + dx * push;
+            z = tc.z + dz * push;
+          }
         }
       }
       return [x, z];
@@ -2010,9 +2043,9 @@
         const fx = -Math.sin(state.charYaw);
         const fz = -Math.cos(state.charYaw);
         const nextY = THREE.MathUtils.clamp(state.pos.y + climbInput * 34 * dt, 6, 180);
-        const [px, pz] = resolveCollisions(state.pos.x + fx * state.planeSpeed * dt, state.pos.z + fz * state.planeSpeed * dt, nextY, 2.6);
-        state.pos.x = THREE.MathUtils.clamp(px, -145, 145);
-        state.pos.z = THREE.MathUtils.clamp(pz, -125, 110);
+        const [px, pz] = resolveCollisions(state.pos.x + fx * state.planeSpeed * dt, state.pos.z + fz * state.planeSpeed * dt, nextY, 2.6, true);
+        state.pos.x = px;
+        state.pos.z = pz;
         state.pos.y = nextY;
 
         state.planeBank += (turnInput * 0.52 - state.planeBank) * expTurn;
@@ -2069,10 +2102,10 @@
           while (diff < -Math.PI) diff += Math.PI * 2;
           state.charYaw += diff * Math.min(1, dt * 12);
           state.walkPhase += dt * (running ? 14 : 9);
-          // Smooth GTA-style camera follow: gently swing camera view behind character direction when walking!
+          // Smooth GTA-style camera follow behind character heading!
           if (!dragging && document.pointerLockElement !== renderer.domElement && !state.firstPerson) {
             const camDiff = Math.atan2(Math.sin(state.charYaw - state.yaw), Math.cos(state.charYaw - state.yaw));
-            state.yaw += camDiff * (1 - Math.exp(-3.4 * dt));
+            state.yaw += camDiff * (1 - Math.exp(-4.6 * dt));
           }
         }
 
@@ -2097,10 +2130,11 @@
           player.armR.rotation.x = swing * 0.8;
           player.body.position.y = Math.abs(Math.sin(state.walkPhase * 2)) * 0.06;
         } else {
-          player.legL.rotation.x *= 0.85;
-          player.legR.rotation.x *= 0.85;
-          player.armL.rotation.x *= 0.85;
-          player.armR.rotation.x *= 0.85;
+          const damp = Math.exp(-10 * dt);
+          player.legL.rotation.x *= damp;
+          player.legR.rotation.x *= damp;
+          player.armL.rotation.x *= damp;
+          player.armR.rotation.x *= damp;
           player.body.position.y = Math.sin(clock.elapsedTime * 2.2) * 0.015;
         }
 
@@ -2115,11 +2149,16 @@
           camera.lookAt(lookAtPt);
         } else {
           const pivot = new THREE.Vector3(state.pos.x, state.pos.y + 1.9, state.pos.z);
-        const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
-          const camGround = getGroundHeight(camX, pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist);
-          const camY = Math.max(camGround + 0.55, pivot.y - Math.sin(state.pitch) * state.camDist + 1.0);
+          const camX = pivot.x + Math.sin(state.yaw) * Math.cos(state.pitch) * state.camDist;
           const camZ = pivot.z + Math.cos(state.yaw) * Math.cos(state.pitch) * state.camDist;
-          camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-14 * dt));
+          const camGround = getGroundHeight(camX, camZ);
+          const camY = Math.max(camGround + 0.65, pivot.y - Math.sin(state.pitch) * state.camDist + 1.0);
+          if (snapCamNextFrame) {
+            camera.position.set(camX, camY, camZ);
+            snapCamNextFrame = false;
+          } else {
+            camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-14 * dt));
+          }
           camera.lookAt(pivot);
         }
       }
@@ -2183,10 +2222,10 @@
           n.armR.rotation.x = sw * 0.7;
         }
       }
-      // Subtle dining/eating arm motion for seated café guests!
+      // Natural forward eating motion for seated café guests!
       for (const d of diners) {
         if (d.pose === 'eat') {
-          d.armR.rotation.x = -1.10 + Math.sin(clock.elapsedTime * 2.1 + d.phase) * 0.35;
+          d.armR.rotation.x = 1.18 + Math.sin(clock.elapsedTime * 2.1 + d.phase) * 0.32;
         }
       }
 
