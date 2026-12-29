@@ -458,6 +458,87 @@
     scene.add(meteor);
     let meteorTimer = 2.0, meteorLife = 0.0;
 
+    // Floating Hot-Air Balloons + Cruising Sky Blimp above DLF Cyber City (original MIT!)
+    const skyCraftGroup = new THREE.Group();
+    const balloons = [];
+    const balloonSpecs = [
+      { x: -48, y: 76, z: -20, col: 0xff5e7e, stripe: 0xffe066, r: 4.4, sp: 0.22, rad: 18 },
+      { x: 48,  y: 84, z: -12, col: 0x38bdf8, stripe: 0xf472b6, r: 5.0, sp: 0.16, rad: 22 },
+      { x: 8,   y: 96, z: -62, col: 0xa78bfa, stripe: 0x2dd4bf, r: 4.2, sp: 0.19, rad: 16 },
+    ];
+    balloonSpecs.forEach((b, idx) => {
+      const g = new THREE.Group();
+      const env = new THREE.Mesh(
+        new THREE.SphereGeometry(b.r, 18, 14),
+        new THREE.MeshStandardMaterial({ color: b.col, roughness: 0.45, emissive: b.col, emissiveIntensity: 0.35 })
+      );
+      env.scale.set(1, 1.24, 1);
+      g.add(env);
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(b.r * 0.99, b.r * 0.08, 10, 24),
+        new THREE.MeshStandardMaterial({ color: b.stripe, emissive: b.stripe, emissiveIntensity: 0.55 })
+      );
+      band.rotation.x = Math.PI / 2;
+      g.add(band);
+      // Warm burner glow + wicker basket suspended underneath
+      const burner = new THREE.Mesh(
+        new THREE.SphereGeometry(0.65, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffcf70 })
+      );
+      burner.position.y = -b.r * 1.32;
+      g.add(burner);
+      const basket = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 1.1, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x6d4528, roughness: 0.85 })
+      );
+      basket.position.y = -b.r * 1.62;
+      g.add(basket);
+      g.position.set(b.x, b.y, b.z);
+      skyCraftGroup.add(g);
+      balloons.push({ g, base: b, phase: idx * 2.1 });
+    });
+
+    // Sleek glowing Sky Blimp slowly orbiting across the horizon with CYBER HUB banner
+    const blimp = new THREE.Group();
+    const blimpHull = new THREE.Mesh(
+      new THREE.SphereGeometry(5.5, 24, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.28 })
+    );
+    blimpHull.scale.set(2.4, 0.9, 0.9);
+    blimp.add(blimpHull);
+    const gondola = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 1.4, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 })
+    );
+    gondola.position.y = -5.4;
+    blimp.add(gondola);
+    const bannerCanvas = document.createElement('canvas');
+    bannerCanvas.width = 512; bannerCanvas.height = 128;
+    const bCtx = bannerCanvas.getContext('2d');
+    bCtx.fillStyle = '#090f1f';
+    bCtx.fillRect(0, 0, 512, 128);
+    bCtx.strokeStyle = '#38bdf8';
+    bCtx.lineWidth = 6;
+    bCtx.strokeRect(4, 4, 504, 120);
+    bCtx.fillStyle = '#f8fafc';
+    bCtx.font = 'bold 44px system-ui, sans-serif';
+    bCtx.textAlign = 'center';
+    bCtx.textBaseline = 'middle';
+    bCtx.fillText('CYBER HUB · GURUGRAM', 256, 66);
+    const bannerTex = new THREE.CanvasTexture(bannerCanvas);
+    bannerTex.colorSpace = THREE.SRGBColorSpace;
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), bannerMat);
+    banner.position.set(0, -0.2, 5.15);
+    blimp.add(banner);
+    const bannerBack = banner.clone();
+    bannerBack.position.z = -5.15;
+    bannerBack.rotation.y = Math.PI;
+    blimp.add(bannerBack);
+    blimp.position.set(-110, 108, -18);
+    skyCraftGroup.add(blimp);
+    scene.add(skyCraftGroup);
+
     // Atmospheric Starfield + Drifting Soft Clouds + Monsoon Rain streaks!
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(650 * 3);
@@ -1526,6 +1607,18 @@
       } else {
         meteorMat.opacity = 0;
       }
+
+      // Animate floating hot-air balloons & cruising Cyber Hub sky blimp!
+      balloons.forEach((b) => {
+        const t = clock.elapsedTime * b.base.sp + b.phase;
+        b.g.position.x = b.base.x + Math.cos(t) * b.base.rad * 0.45;
+        b.g.position.z = b.base.z + Math.sin(t) * b.base.rad * 0.35;
+        b.g.position.y = b.base.y + Math.sin(t * 1.8) * 2.8;
+        b.g.rotation.y = t * 0.3;
+      });
+      blimp.position.x += dt * 7.5;
+      blimp.position.y = 108 + Math.sin(clock.elapsedTime * 0.6) * 2.2;
+      if (blimp.position.x > 165) blimp.position.x = -165;
 
       // Animate drifting clouds & monsoon rain!
       cloudGroup.children.forEach((cl, idx) => {
