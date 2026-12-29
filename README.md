@@ -45,16 +45,19 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765) in your browser.
 
 ```text
 .
-├── index.html              # Three.js interactive web explorer (Walk + Plane + Lighting + Mini-map)
+├── index.html              # Three.js interactive web explorer (Walk + Plane + Themes + Mini-map)
 ├── cybercity.glb           # Exported 3D city mesh bundle (loaded by Three.js)
 ├── DLF_CyberCity.blend     # Editable Blender 5.3 source scene
-├── CONTRIBUTING.md         # Guide for contributing buildings, shops & improvements
+├── ROADMAP.md              # Project vision, scope, non-goals & phased roadmap
+├── CONTRIBUTING.md         # Guide for contributing buildings, signage & improvements
 └── LICENSE                 # MIT License
 ```
 
-## Contributing
+## Vision & Contributing
 
-Contributions are welcome! Want to add real shopfronts, refine a Cyber City tower facade, model DLF Cyber Park, add pedestrians, or improve mobile/touch controls? See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+**Cyber Hub** focuses strictly on **accurate external architecture, real-world signage/branding, and smooth free-roam exploration** — no missions and no building interiors.
+
+See [ROADMAP.md](ROADMAP.md) for upcoming milestones and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute!
 
 ## License
 

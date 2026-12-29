@@ -2,6 +2,12 @@
 
 Thank you for helping turn DLF Cyber City & CyberHub into a rich, community-built open-source 3D experience!
 
+## Scope Guidelines
+
+- **Focus on exteriors & real-world signage:** Match real building shapes, facade materials, rooftop/facade logos, and CyberHub storefront boards accurately.
+- **Keep it free-roam:** No missions, quests, combat, or indoor shop interiors.
+- See [ROADMAP.md](ROADMAP.md) for priority areas.
+
 ## Ways to Contribute
 
 1. **Buildings & Landmarks:** Refine existing towers (`Gateway Tower`, `Building 9A/9B`, `Building 10A/10B/10C`, `Cyber Greens`, `Infinity Tower`) or add nearby Gurugram landmarks.
