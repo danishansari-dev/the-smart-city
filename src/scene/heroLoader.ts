@@ -457,11 +457,21 @@ loader.load(
       `[Batcher] Hero: ${heroStats.beforeMeshes} meshes -> -${heroStats.removedMeshes} (${heroStats.batchesCreated} quad batches) | Cafe: -${cafeStats.removedMeshes} (${cafeStats.batchesCreated} batches) | Proxies: ${heroProxyBoxes.size}`,
     );
 
+    const loadBar = document.getElementById('load-bar') as HTMLElement | null;
+    if (loadBar) loadBar.style.width = '100%';
     loadingEl.classList.add('hidden');
+    const modeHint = document.getElementById('mode-hint');
+    if (modeHint) {
+      modeHint.classList.add('show');
+      setTimeout(() => modeHint.classList.remove('show'), 5200);
+    }
   },
   (xhr) => {
     if (xhr.total) {
-      loadStatus.textContent = `Loading Cyber City… ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+      const pct = Math.min(95, Math.round((xhr.loaded / xhr.total) * 95));
+      loadStatus.textContent = `Loading Cyber City… ${pct}%`;
+      const loadBar = document.getElementById('load-bar') as HTMLElement | null;
+      if (loadBar) loadBar.style.width = `${Math.max(12, pct)}%`;
     }
   },
   (err) => {

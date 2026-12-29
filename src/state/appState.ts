@@ -12,15 +12,12 @@ import type {
 export const urlParams = new URLSearchParams(location.search);
 const gisParam = urlParams.get('gis');
 
-export const ENABLE_GIS =
-  urlParams.has('gis') && gisParam !== '0' && gisParam !== 'false';
+export const ENABLE_GIS = gisParam !== '0' && gisParam !== 'false';
 export const GIS_MODE: 'auto' | 'lod1' | 'lod2' =
   gisParam === 'lod1' ? 'lod1' : gisParam === 'lod2' ? 'lod2' : 'auto';
 export const ENABLE_DEBUG = urlParams.has('debug');
-export const USE_HERO_OPT = urlParams.get('hero') === 'opt';
-export const HERO_GLB_URL = USE_HERO_OPT
-  ? './preview/cybercity.opt.glb'
-  : './cybercity.glb';
+export const USE_HERO_OPT = false;
+export const HERO_GLB_URL = './cybercity.glb';
 
 /**
  * Safe ?tileBase= override (default: 'tiles/') — allows local CORS / R2 testing with zero code changes.
