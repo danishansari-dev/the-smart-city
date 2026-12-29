@@ -205,6 +205,28 @@ def main() -> int:
                         errors.append(f"foliage_kit.glb: NaN/inf in {fm.get('name')}")
         print(f"  OK assets/foliage_kit.glb: {len(f_raw)/1024:.1f} KB | meshes={len(fmeshes)}")
 
+    # Validate Living-World traffic_paths.json when present
+    tp_path = manifest_path.parent / "traffic_paths.json"
+    if tp_path.exists():
+        tp_bytes = tp_path.stat().st_size
+        if tp_bytes > 65 * 1024:
+            errors.append(f"traffic_paths.json: size {tp_bytes/1024:.1f} KB exceeds 65 KB cap")
+        tp = json.loads(tp_path.read_text(encoding="utf-8"))
+        for k in ("nh48", "arterials", "metro"):
+            for seg in tp.get(k, []):
+                pts = seg.get("p", [])
+                if len(pts) < 4 or len(pts) % 2 != 0:
+                    errors.append(f"traffic_paths.json {k}: invalid flat polyline length {len(pts)}")
+                    break
+                if any(not math.isfinite(float(v)) for v in pts):
+                    errors.append(f"traffic_paths.json {k}: non-finite coordinate")
+                    break
+        print(
+            f"  OK traffic_paths.json: {tp_bytes/1024:.1f} KB | "
+            f"nh48={len(tp.get('nh48', []))} | arterials={len(tp.get('arterials', []))} | "
+            f"metro={len(tp.get('metro', []))} | stations={len(tp.get('stations', []))}"
+        )
+
     # Validate Step 3D curated 3x3 landmark registry when present
     lm_path = root / "data" / "landmarks_3x3.json"
     if lm_path.exists():
