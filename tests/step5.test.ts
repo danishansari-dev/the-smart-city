@@ -72,6 +72,13 @@ describe('Step #5 · Lazy Rapier3D Drive Mode (SUV 4-wheel & Auto-Rickshaw 3-whe
       }
       expect(lastRes.kmh).toBeLessThan(8);
 
+      // Check suspension compression lengths remain finite & positive
+      for (let wi = 0; wi < rig.spec.wheels.length; wi++) {
+        const len = Number(rig.controller.wheelSuspensionLength(wi));
+        expect(Number.isFinite(len)).toBe(true);
+        expect(len).toBeGreaterThanOrEqual(0);
+      }
+
       // 5. Reset upright on NH-48
       rig.reset(-8, 1.15, 35.8, Math.PI / 2);
       const pr = rig.chassis.translation();

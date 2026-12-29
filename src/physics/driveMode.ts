@@ -208,7 +208,12 @@ export class DriveModeController {
   private aiBodies: Array<{ car: CarGroupEntry; body: any }> = [];
   private visualRoot = new THREE.Group();
   private visualEntry: CarGroupEntry | null = null;
-  private steerPivots: THREE.Object3D[] = [];
+  private steerPivots: Array<{ pivot: THREE.Group; baseY: number; isFront: boolean; restLen: number }> = [];
+  private skidMesh: THREE.InstancedMesh | null = null;
+  private skidIdx = 0;
+  private skidTimer = 0;
+  private skidDummy = new THREE.Object3D();
+  private playerCone: THREE.Mesh | null = null;
   private accumulator = 0;
   private smoothSteer = 0;
   private ready = false;
@@ -218,6 +223,8 @@ export class DriveModeController {
 
   public kmh = 0;
   public isDrifting = false;
+  public isFlipped = false;
+  public steerAngle = 0;
   public impactDv = 0;
   public headingYaw = Math.PI / 2;
   public position = new THREE.Vector3(-8, 1.0, 35.8);
@@ -228,6 +235,29 @@ export class DriveModeController {
     this.visualRoot.visible = false;
     this.visualRoot.name = 'PlayerDriveVehicle';
     this.scene.add(this.visualRoot);
+
+    // Pooled ring buffer of 120 drift rubber skidmark quad decals (+1 InstancedMesh call, 0 KB assets)
+    const sg = new THREE.PlaneGeometry(0.32, 1.15);
+    sg.rotateX(-Math.PI / 2);
+    const sm = new THREE.MeshBasicMaterial({
+      color: 0x0b0d12,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
+    });
+    const skid = new THREE.InstancedMesh(sg, sm, 120);
+    skid.name = 'DriveSkidmarks';
+    skid.frustumCulled = false;
+    this.skidDummy.position.set(0, -99, 0);
+    this.skidDummy.scale.setScalar(0.001);
+    this.skidDummy.updateMatrix();
+    for (let i = 0; i < 120; i++) skid.setMatrixAt(i, this.skidDummy.matrix);
+    skid.instanceMatrix.needsUpdate = true;
+    this.skidMesh = skid;
+    this.scene.add(skid);
   }
 
   public isReady(): boolean {
@@ -329,8 +359,45 @@ export class DriveModeController {
     entry.group.rotation.y = -Math.PI / 2;
     this.visualRoot.add(entry.group);
     this.visualEntry = entry;
+
+    // Wrap each wheel in a dedicated steer/suspension pivot Object3D so front wheels visibly steer
+    // & compress springs without gimbal-fighting the upright rolling axle spin!
+    const spec = DRIVE_SPECS[kind];
+    this.steerPivots = [];
+    entry.wheelMeshes.forEach((wm, wi) => {
+      const parent = wm.mesh.parent;
+      if (!parent) return;
+      const pivot = new THREE.Group();
+      pivot.position.copy(wm.mesh.position);
+      wm.mesh.position.set(0, 0, 0);
+      parent.add(pivot);
+      pivot.add(wm.mesh);
+      const isFront = pivot.position.x > 0.2;
+      const restLen = spec.wheels.find((sw) => (sw.conn.z > 0) === isFront)?.restLen ?? 0.34;
+      this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
+    });
+
+    // Subtle player headlight cone quad attached straight to the chassis
+    const cg = new THREE.PlaneGeometry(kind === 'auto' ? 2.4 : 4.4, 12.5);
+    cg.rotateX(-Math.PI / 2);
+    const cm = new THREE.MeshBasicMaterial({
+      color: 0xffe9be,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      toneMapped: false,
+    });
+    const cone = new THREE.Mesh(cg, cm);
+    cone.position.set(0, -0.44, kind === 'auto' ? 7.2 : 8.2);
+    this.visualRoot.add(cone);
+    this.playerCone = cone;
+
     this.accumulator = 0;
     this.smoothSteer = 0;
+    this.isFlipped = false;
   }
 
   public setVisible(v: boolean): void {
@@ -393,22 +460,74 @@ export class DriveModeController {
     this.visualRoot.quaternion.set(q.x, q.y, q.z, q.w);
     this.position.set(t.x, t.y, t.z);
 
-    // Derive world heading yaw cleanly from local +Z vector
+    // Derive world heading yaw & flipped tilt state cleanly
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.visualRoot.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.visualRoot.quaternion);
     this.headingYaw = Math.atan2(fwd.x, fwd.z);
+    this.isFlipped = up.y < 0.42; // > ~65 deg roll/pitch tilt triggers "Press R to flip" prompt
 
-    // Spin visual wheels upright (matches Blender +90 deg X wheel cylinder -> local Y spin)
+    // Sync wheel steering pivots, suspension spring bounce, brake/reverse lights & drift skidmarks
+    const spec = DRIVE_SPECS[this.activeKind];
+    const speedT = Math.min(1, Math.abs(this.speedMs) / spec.maxSpeedMs);
+    const maxSteer = spec.maxSteerLow + (spec.maxSteerHigh - spec.maxSteerLow) * speedT;
+    this.steerAngle = this.smoothSteer * maxSteer;
+
+    this.steerPivots.forEach((sp, wi) => {
+      if (sp.isFront) {
+        sp.pivot.rotation.y = this.steerAngle;
+      }
+      const wLen = Number(this.rig!.controller.wheelSuspensionLength(Math.min(wi, spec.wheels.length - 1)));
+      if (Number.isFinite(wLen)) {
+        const bounce = THREE.MathUtils.clamp((sp.restLen - wLen) * 0.65, -0.14, 0.16);
+        sp.pivot.position.y = sp.baseY + bounce;
+      }
+    });
+
+    // Stamp dark rubber skidmarks under rear wheels while drifting > 18 km/h
+    const wantSkid = handbrake && this.kmh > 18 && up.y > 0.7;
+    this.isDrifting = wantSkid || this.isDrifting;
+    if (wantSkid && this.skidMesh) {
+      this.skidTimer += clampedDt;
+      if (this.skidTimer >= 0.045) {
+        this.skidTimer = 0;
+        const rx = Math.cos(this.headingYaw);
+        const rz = -Math.sin(this.headingYaw);
+        const backOff = this.activeKind === 'auto' ? -0.85 : -1.32;
+        const trackHalf = this.activeKind === 'auto' ? 0.56 : 0.86;
+        for (const side of [-1, 1]) {
+          this.skidDummy.position.set(
+            t.x + Math.sin(this.headingYaw) * backOff + rx * side * trackHalf,
+            0.035,
+            t.z + Math.cos(this.headingYaw) * backOff + rz * side * trackHalf,
+          );
+          this.skidDummy.rotation.set(0, this.headingYaw, 0);
+          this.skidDummy.scale.set(1, 1, 1);
+          this.skidDummy.updateMatrix();
+          this.skidMesh.setMatrixAt(this.skidIdx % 120, this.skidDummy.matrix);
+          this.skidIdx++;
+        }
+        this.skidMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // Spin visual wheels upright & drive brake/reverse taillight states
     if (this.visualEntry) {
       const dDist = this.speedMs * clampedDt;
       for (const wm of this.visualEntry.wheelMeshes) {
         wm.mesh.rotateY(-dDist / wm.radius);
       }
       const braking = handbrake || (throttle < -0.1 && this.speedMs > 1.0);
+      const reversing = throttle < -0.1 && this.speedMs < -0.25;
       for (const tm of this.visualEntry.tailMeshes) {
-        if (tm.material && 'emissiveIntensity' in tm.material) {
-          (tm.material as THREE.MeshStandardMaterial).emissiveIntensity = braking ? 3.4 : 1.7;
+        const mat = tm.material as THREE.MeshStandardMaterial | undefined;
+        if (mat && 'emissiveIntensity' in mat) {
+          mat.emissive.setHex(reversing ? 0xf8fafc : 0xff2a1e);
+          mat.emissiveIntensity = braking ? 3.5 : (reversing ? 2.8 : 1.7);
         }
       }
+    }
+    if (this.playerCone) {
+      this.playerCone.visible = this.visualRoot.visible;
     }
   }
 }

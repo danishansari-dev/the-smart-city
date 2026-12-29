@@ -96,9 +96,23 @@ function animate() {
     btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${isAuto ? 'Auto' : 'SUV'}`;
     updateDriveAudio(true, driveCtrl.kmh, isAuto, throttle, driveCtrl.isDrifting);
     if (driveCtrl.impactDv > 4.0) playDriveImpact(driveCtrl.impactDv);
+    if (driveCtrl.isDrifting && Math.random() < 0.45) {
+      spawnDustBurst(driveCtrl.position.x, 0.15, driveCtrl.position.z, 2, 0.85);
+    }
 
-    // Subtle FOV speed kick (60 -> 71 deg) & chase / hood camera
-    const targetFov = 60 + Math.min(11, (driveCtrl.kmh / (isAuto ? 55 : 105)) * 11);
+    // Subtle dynamic headlight spill on player curb/road during Sunset/Night/Monsoon
+    const dk = timeOrder[runtime.timeIdx];
+    if (dk !== 'day' && dk !== 'morning') {
+      dynHeadlight.position.set(
+        driveCtrl.position.x + Math.sin(driveCtrl.headingYaw) * 3.8,
+        1.25,
+        driveCtrl.position.z + Math.cos(driveCtrl.headingYaw) * 3.8,
+      );
+      dynHeadlight.intensity = 18;
+    }
+
+    // Subtle FOV speed kick (60 -> 72 deg) & weighted drift chase / hood camera
+    const targetFov = 60 + Math.min(12, (driveCtrl.kmh / (isAuto ? 55 : 105)) * 12);
     if (Math.abs(camera.fov - targetFov) > 0.08) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
       camera.updateProjectionMatrix();
@@ -117,6 +131,7 @@ function animate() {
         driveCtrl.position.z + cosH * 18,
       );
     } else {
+      const driftLag = driveCtrl.isDrifting ? 6.2 : 8.8;
       const wantCamX = driveCtrl.position.x - sinH * 7.2;
       const wantCamZ = driveCtrl.position.z - cosH * 7.2;
       const wantCamY = Math.max(1.45, driveCtrl.position.y + 2.85);
@@ -124,7 +139,7 @@ function animate() {
         camera.position.set(wantCamX, wantCamY, wantCamZ);
         runtime.snapCamNextFrame = false;
       } else {
-        camera.position.lerp(new THREE.Vector3(wantCamX, wantCamY, wantCamZ), 1 - Math.exp(-8.5 * dt));
+        camera.position.lerp(new THREE.Vector3(wantCamX, wantCamY, wantCamZ), 1 - Math.exp(-driftLag * dt));
       }
       camera.lookAt(driveCtrl.position.x + sinH * 3.2, driveCtrl.position.y + 0.85, driveCtrl.position.z + cosH * 3.2);
     }
@@ -692,7 +707,7 @@ function animate() {
   zoneEl.textContent = state.planeMode
     ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m${keys['Space'] ? ' · Stopped' : ''}`
     : (state.driveMode
-      ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h`
+      ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
       : detectZone(state.pos.x, state.pos.z));
   drawMinimap();
   if (ENABLE_DEBUG) renderer.info.reset();
