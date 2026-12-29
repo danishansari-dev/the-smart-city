@@ -681,8 +681,10 @@
       document.getElementById('btn-music').blur();
     }
     document.getElementById('btn-music').addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); });
-    // Auto-start softly on first user interaction (respects browser autoplay policy!)
-    const autoUnlock = () => {
+    // Auto-start softly on first user interaction OUTSIDE the Music button
+    // (prevents pointerdown turning music ON right before the button's click immediately toggles it OFF!)
+    const autoUnlock = (e) => {
+      if (e.target && e.target.closest && e.target.closest('#btn-music')) return;
       if (!musicOn && !userMuted) setMusicState(true);
       window.removeEventListener('pointerdown', autoUnlock);
       window.removeEventListener('keydown', autoUnlock);
