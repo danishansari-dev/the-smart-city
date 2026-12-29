@@ -368,14 +368,23 @@ loader.load(
       });
     });
 
-    // Convert static hero building click targets into merged Box3 proxies (zero raycast bloat,
-    // unlocks full quadrant batching across Bldg_*, Gateway_*, CyberGreen_*, Infinity_*, CH_*!)
+    // Convert discrete standalone hero tower click targets into merged Box3 proxies
+    // (unlocks full quadrant batching across Bldg_*, Gateway_*, CyberGreen_*, Infinity_*!).
+    // Keep shop signs, station/skywalk meshes & courtyard parts exact so no giant AABB swallows clicks.
+    const TOWER_PROXY_PREFIXES = ['Gateway_', 'Bldg_10A', 'Bldg_10B', 'Bldg_10C', 'Bldg_9', 'Bldg9_', 'CyberGreen_', 'Infinity_'];
     const signKeep = new Set<THREE.Object3D>();
     const heroProxyBoxes = new Map<string, { box: THREE.Box3; info: any }>();
     const pBox = new THREE.Box3();
     for (const cm of clickableMeshes) {
       if (cm.name.startsWith('CH_BrandSign_') || cm.name.startsWith('CH_Storefront_')) {
         signKeep.add(cm);
+        continue;
+      }
+      if (!TOWER_PROXY_PREFIXES.some((p) => cm.name.startsWith(p))) {
+        // Keep exact Station_*, Skywalk_*, Amphi_* pick targets; skip CH_* decorative clutter from raycast list
+        if (cm.name.startsWith('Station_') || cm.name.startsWith('Skywalk_') || cm.name.startsWith('Amphi_')) {
+          signKeep.add(cm);
+        }
         continue;
       }
       const info = resolveBuildingInfo(cm.name);
@@ -393,7 +402,7 @@ loader.load(
     for (const [title, grp] of heroProxyBoxes.entries()) {
       (gisLandmarkProxies as any[]).push({ id: `hero_${title}`, worldBox: grp.box, info: grp.info });
     }
-    // Keep only storefront/sign meshes in direct raycast array
+    // Keep only storefront/sign & small exact meshes in direct raycast array
     clickableMeshes.length = 0;
     signKeep.forEach((m) => clickableMeshes.push(m));
 
@@ -409,8 +418,8 @@ loader.load(
 
     // Batch static cafe chairs, tabletop food, plates, candles & contact shadows inside npcGroup (skip animated NPC/diner rigs!)
     const animSkip = new Set<THREE.Object3D>();
-    for (const n of npcs) { n.mesh.traverse((o: THREE.Object3D) => animSkip.add(o)); }
-    for (const d of diners) { d.mesh.traverse((o: THREE.Object3D) => animSkip.add(o)); }
+    for (const n of npcs) { n.g?.traverse((o: THREE.Object3D) => animSkip.add(o)); }
+    for (const d of diners) { d.g?.traverse((o: THREE.Object3D) => animSkip.add(o)); }
     const cafeStats = batchStaticMeshesByQuadrant(npcGroup, {
       skipSet: animSkip,
       useQuadrants: false,

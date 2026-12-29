@@ -223,8 +223,9 @@ window.addEventListener('mouseup', (e) => {
       const info = resolveBuildingInfo(h.object.name);
       if (info) { bestDist = h.distance; bestInfo = info; break; }
     }
-    // Zero-overhead Box3 proxy picking across 3x3 ring landmarks
+    // Zero-overhead Box3 proxy picking across 3x3 ring & standalone hero towers
     for (const px of gisLandmarkProxies as any[]) {
+      if (px.worldBox.containsPoint(camera.position)) continue;
       if (raycaster.ray.intersectBox(px.worldBox, lmHitTmp)) {
         const d = camera.position.distanceTo(lmHitTmp);
         if (d < bestDist) { bestDist = d; bestInfo = px.info; }
