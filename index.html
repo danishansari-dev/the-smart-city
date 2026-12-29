@@ -559,19 +559,39 @@
     const stars = new THREE.Points(starGeo, starMat);
     scene.add(stars);
 
+    // Volumetric-style feathery procedural clouds (soft layered radial puffs — zero blobby spheres!)
+    function makeCloudTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 512, 256);
+      const puffs = [
+        [160, 148, 86], [220, 122, 102], [292, 130, 94], [358, 152, 76], [248, 158, 92], [116, 162, 58],
+      ];
+      puffs.forEach(([px, py, pr]) => {
+        const g = ctx.createRadialGradient(px, py - pr * 0.12, pr * 0.08, px, py, pr);
+        g.addColorStop(0.0, 'rgba(255,255,255,0.85)');
+        g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+        g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    const cloudTex = makeCloudTexture();
+    const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, color: 0xf6b99c, transparent: true, opacity: 0.62, depthWrite: false });
     const cloudGroup = new THREE.Group();
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.95, transparent: true, opacity: 0.52 });
-    for (let i = 0; i < 14; i++) {
-      const cluster = new THREE.Group();
-      const puffs = 3 + (i % 3);
-      for (let p = 0; p < puffs; p++) {
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(7 + Math.random() * 6, 10, 8), cloudMat);
-        mesh.position.set(p * 8 - 8, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 6);
-        mesh.scale.set(1.5, 0.45, 1.0);
-        cluster.add(mesh);
-      }
-      cluster.position.set((Math.random() - 0.5) * 320, 118 + Math.random() * 52, (Math.random() - 0.5) * 260);
-      cloudGroup.add(cluster);
+    for (let i = 0; i < 20; i++) {
+      const sp = new THREE.Sprite(cloudMat);
+      const sc = 56 + (i % 5) * 18;
+      sp.scale.set(sc * 1.9, sc * 0.72, 1);
+      sp.position.set((Math.random() - 0.5) * 440, 108 + Math.random() * 68, (Math.random() - 0.5) * 340);
+      sp.userData.speed = 1.4 + (i % 4) * 0.65;
+      cloudGroup.add(sp);
     }
     scene.add(cloudGroup);
 
@@ -890,6 +910,118 @@
 
     const player = createExplorerCharacter();
     scene.add(player.root);
+
+    // Living CyberHub NPC Pedestrians (strolling walkways + seated café guests!)
+    const npcGroup = new THREE.Group();
+    scene.add(npcGroup);
+    const npcs = [];
+    const npcPalette = [0xf43f5e, 0x38bdf8, 0xfbbf24, 0xa855f7, 0x10b981, 0xf97316, 0xe2e8f0, 0x6366f1];
+    const skinTone = [0xd4a373, 0xc68642, 0x8d5524, 0xe0b694];
+
+    function makeNPC(shirtHex, skinHex, seated = false) {
+      const g = new THREE.Group();
+      const shirt = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.55 });
+      const pant = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+      const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.55 });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.22), shirt);
+      torso.position.y = seated ? 0.86 : 1.12;
+      g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+      head.position.y = seated ? 1.28 : 1.56;
+      g.add(head);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.14), pant);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.14), pant);
+      if (seated) {
+        legL.position.set(-0.09, 0.52, -0.18); legL.rotation.x = Math.PI / 2;
+        legR.position.set(0.09, 0.52, -0.18); legR.rotation.x = Math.PI / 2;
+      } else {
+        legL.position.set(-0.09, 0.52, 0);
+        legR.position.set(0.09, 0.52, 0);
+      }
+      g.add(legL, legR);
+      return { g, legL, legR };
+    }
+
+    // 16 walking NPCs along CyberHub promenade & NH-48 sidewalks
+    const walkPaths = [
+      { ax: -4, az: 11, bx: 26, bz: 11, y: 0.24 },
+      { ax: -3, az: -12, bx: 25, bz: -12, y: 0.24 },
+      { ax: -4, az: -10, bx: -4, bz: 10, y: 0.24 },
+      { ax: 26, az: -10, bx: 26, bz: 10, y: 0.24 },
+      { ax: -55, az: 16.8, bx: 55, bz: 16.8, y: 0.12 },
+      { ax: -45, az: 45.2, bx: 45, bz: 45.2, y: 0.12 },
+    ];
+    for (let i = 0; i < 16; i++) {
+      const path = walkPaths[i % walkPaths.length];
+      const npc = makeNPC(npcPalette[i % npcPalette.length], skinTone[i % skinTone.length], false);
+      const t0 = Math.random();
+      npc.g.position.set(
+        THREE.MathUtils.lerp(path.ax, path.bx, t0),
+        path.y,
+        THREE.MathUtils.lerp(path.az, path.bz, t0)
+      );
+      npcGroup.add(npc.g);
+      npcs.push({ ...npc, path, t: t0, dir: i % 2 === 0 ? 1 : -1, speed: 0.045 + Math.random() * 0.035, phase: Math.random() * 6.28 });
+    }
+
+    // 10 seated guests dining at CyberHub outdoor café umbrella tables!
+    const tableCoords = [
+      [-5.5, 6], [-5.5, 0], [-2.5, -6], [-2.5, -12], [24.5, 6], [24.5, 0], [27.5, -6], [27.5, -12],
+      [-5.5, -6], [24.5, -12],
+    ];
+    tableCoords.forEach(([tx, tz], idx) => {
+      const guest = makeNPC(npcPalette[(idx + 3) % npcPalette.length], skinTone[idx % skinTone.length], true);
+      guest.g.position.set(tx + (idx % 2 ? 0.72 : -0.72), 0.24, tz);
+      guest.g.rotation.y = idx % 2 ? Math.PI / 2 : -Math.PI / 2;
+      npcGroup.add(guest.g);
+    });
+
+    // Declare clickableMeshes before registering storefront signs or GLB meshes
+    const clickableMeshes = [];
+
+    // Crisp Authentic DLF CyberHub Backlit Exterior Storefront Signs!
+    function addBrandSign(text, x, y, z, rotY, bgHex, accentHex, w = 6.2, h = 1.15) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 96);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 504, 88);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = text.length > 13 ? 'bold 34px system-ui, sans-serif' : 'bold 44px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 50);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      sign.position.set(x, y, z);
+      sign.rotation.y = rotY;
+      sign.name = 'CH_BrandSign_' + text;
+      clickableMeshes.push(sign);
+      scene.add(sign);
+    }
+
+    // West wing storefronts (facing East into amphitheater)
+    addBrandSign('SOCIAL', -7.25, 4.75, 4.5, Math.PI / 2, '#0f172a', '#f59e0b', 5.8, 1.1);
+    addBrandSign('DRUNKEN BOTANIST', -7.25, 4.75, -2.5, Math.PI / 2, '#052e16', '#4ade80', 6.2, 1.1);
+    addBrandSign('BURMA BURMA', -7.25, 4.75, -9.5, Math.PI / 2, '#3b0764', '#f472b6', 5.8, 1.1);
+    addBrandSign('PAUL BAKERY', -7.25, 4.75, -16.0, Math.PI / 2, '#1c1917', '#fcd34d', 5.6, 1.1);
+
+    // East wing storefronts (facing West into amphitheater)
+    addBrandSign('DIABLO', 29.25, 4.75, 4.5, -Math.PI / 2, '#2d0a1a', '#fb7185', 5.6, 1.1);
+    addBrandSign("P.F. CHANG'S", 29.25, 4.75, -2.5, -Math.PI / 2, '#111827', '#ef4444', 5.8, 1.1);
+    addBrandSign('BIRA 91 TAPROOM', 29.25, 4.75, -9.5, -Math.PI / 2, '#082f49', '#38bdf8', 6.2, 1.1);
+    addBrandSign('WAGAMAMA', 29.25, 4.75, -16.0, -Math.PI / 2, '#171717', '#f97316', 5.6, 1.1);
+
+    // North Mall flagship exterior signs (facing South toward CyberHub Gate)
+    addBrandSign('UNIQLO', -4.5, 5.1, -15.5, 0, '#991b1b', '#ffffff', 5.2, 1.15);
+    addBrandSign('DECATHLON', 2.8, 5.1, -15.5, 0, '#0369a1', '#38bdf8', 5.6, 1.15);
+    addBrandSign('BIG CHILL', 19.2, 5.1, -15.5, 0, '#1e1b4b', '#facc15', 5.2, 1.15);
+    addBrandSign('SMAAASH', 26.5, 5.1, -15.5, 0, '#020617', '#a855f7', 5.4, 1.15);
 
     // Build sleek mini-jet Plane for aerial exploration over Cyber City!
     function createExplorerPlane() {
@@ -1309,7 +1441,6 @@
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     let dragging = false, downX = 0, downY = 0, lastX = 0, lastY = 0;
-    const clickableMeshes = [];
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
 
@@ -1707,10 +1838,26 @@
       bannerTex.offset.x = (clock.elapsedTime * 0.14) % 1;
       if (blimp.position.x > 165) blimp.position.x = -165;
 
-      // Animate drifting clouds & monsoon rain!
-      cloudGroup.children.forEach((cl, idx) => {
-        cl.position.x += dt * (1.8 + (idx % 3) * 0.55);
-        if (cl.position.x > 180) cl.position.x = -180;
+      // Animate strolling CyberHub pedestrians!
+      for (const n of npcs) {
+        n.t += n.dir * n.speed * dt;
+        if (n.t >= 1) { n.t = 1; n.dir = -1; }
+        else if (n.t <= 0) { n.t = 0; n.dir = 1; }
+        const nx = THREE.MathUtils.lerp(n.path.ax, n.path.bx, n.t);
+        const nz = THREE.MathUtils.lerp(n.path.az, n.path.bz, n.t);
+        n.g.position.set(nx, n.path.y, nz);
+        const dx = (n.path.bx - n.path.ax) * n.dir;
+        const dz = (n.path.bz - n.path.az) * n.dir;
+        n.g.rotation.y = Math.atan2(-dx, -dz);
+        const sw = Math.sin(clock.elapsedTime * 7.5 + n.phase) * 0.45;
+        n.legL.rotation.x = sw;
+        n.legR.rotation.x = -sw;
+      }
+
+      // Animate feathery drifting clouds & monsoon rain!
+      cloudGroup.children.forEach((cl) => {
+        cl.position.x += dt * (cl.userData.speed || 1.8);
+        if (cl.position.x > 240) cl.position.x = -240;
       });
       if (rainDrops.visible) {
         const rp = rainGeo.attributes.position.array;
