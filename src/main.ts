@@ -13,7 +13,7 @@ import {
 } from './scene/themes';
 import './scene/storefronts';
 import { initHeroLoader } from './scene/heroLoader';
-import { updateTrafficAndStreams } from './living/traffic';
+import { initRealisticTrafficModels, updateTrafficAndStreams } from './living/traffic';
 import {
   audioCtx, playCarHorn, playDriveImpact, playFootstep, playLandingThud, playMetroChime, sfxState, updateDriveAudio,
 } from './audio/soundEngine';
@@ -737,7 +737,20 @@ function animate() {
     camera.position.y += Math.sin(nowT * 46) * 0.038 * kR;
   }
 
-  updateTrafficAndStreams(dt, nowT);
+  const playerVehLight = state.driveMode
+    ? {
+        x: driveCtrl.position.x,
+        y: Math.max(0, driveCtrl.position.y - 0.52),
+        z: driveCtrl.position.z,
+        forwardX: Math.sin(driveCtrl.headingYaw),
+        forwardZ: Math.cos(driveCtrl.headingYaw),
+        halfLen: driveCtrl.getKind() === 'auto' ? 1.45 : 2.25,
+        halfWid: driveCtrl.getKind() === 'auto' ? 0.68 : 0.96,
+        isBraking: driveCtrl.isBraking,
+        singleLamp: driveCtrl.getKind() === 'auto',
+      }
+    : null;
+  updateTrafficAndStreams(dt, nowT, playerVehLight);
   updateGisSignals(nowT);
   // (D3) Dynamic Web Audio Ambient & SFX bus modulation
   if (sfxState.enabled && sfxState.gain && audioCtx && audioCtx.state === 'running') {
@@ -804,4 +817,5 @@ initHeroLoader();
 initGisStreamer(() => {});
 initYukaCrowd(npcs, tableColliders);
 void initHumanRigs();
+void initRealisticTrafficModels();
 animate();

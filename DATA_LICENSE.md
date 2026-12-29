@@ -26,6 +26,10 @@ To keep open-source contributions clean and legally safe, **The Smart City** sep
   - **Never trace, scrape, or extract** imagery, footprints, or geometry from Google Street View, Google Earth, or Google 3D Tiles.
   - Keep CC-BY-SA textures cleanly attributed and share-alike.
 
+## 4. Third-Party CC-BY 4.0 Realistic Vehicle Models
+- **`assets/vehicles/sports_coupe.glb`:** Derived from Three.js `ferrari.glb` (458 Italia model) by **vicent091036**, licensed under **CC-BY 4.0** — source: [mrdoob/three.js](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/ferrari.glb) ([license record #23089](https://github.com/mrdoob/three.js/issues/23089)). *Modifications:* brand badges/yellow trim recolored/stripped for trademark hygiene, decimated in Blender 5.3.1, re-encoded with Meshopt compression, headlight/taillight emissives upgraded.
+- **`assets/vehicles/concept_coupe.glb`:** Derived from **Khronos `CarConcept`** by **Darmstadt Graphics Group GmbH**, licensed under **CC-BY 4.0** — source: [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept). *Modifications:* license plate & steering emblem stripped for trademark hygiene, textures resized to 512px WebP, simplified & Meshopt-compressed.
+
 ## Regulatory & Brand Notice
 - Expansion across Delhi–NCR follows **India's 2021 Geospatial Guidelines** ([Survey of India](https://onlinemaps.surveyofindia.gov.in/GeospatialGuidelines.aspx)): street-view surveys are restricted to Indian entities, drone flights require airspace checks (much of Delhi is restricted), and sensitive/defense zones (e.g., Delhi Cantonment) are flagged `"restricted": true` in tile manifests before generation.
 - Real-world building names and exterior commercial signage are included solely for accurate architectural/editorial representation of public spaces; verified owners may submit corrections via Pull Request or GitHub Issue.

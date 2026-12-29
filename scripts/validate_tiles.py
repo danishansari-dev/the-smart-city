@@ -372,6 +372,28 @@ def main() -> int:
             f"height={h_height:.3f}m | clips={len(got_clips & req_clips)}/7"
         )
 
+    # Validate Meshopt CC-BY/MIT vehicle GLBs (assets/vehicles/*.glb) when present
+    veh_dir = root / "assets" / "vehicles"
+    if veh_dir.exists():
+        for vp in sorted(veh_dir.glob("*.glb")):
+            v_raw = vp.read_bytes()
+            if len(v_raw) > 1600 * 1024:
+                errors.append(f"assets/vehicles/{vp.name}: size {len(v_raw)/1024:.1f} KB exceeds 1600 KB cap")
+            vjlen = struct.unpack("<I", v_raw[12:16])[0]
+            vgltf = json.loads(v_raw[20 : 20 + vjlen].decode("utf-8"))
+            vnodes = [n.get("name", "") for n in vgltf.get("nodes", [])]
+            has_wheels = any("wheel" in nm.lower() for nm in vnodes)
+            if not has_wheels:
+                errors.append(f"assets/vehicles/{vp.name}: missing wheel nodes")
+            for m in vgltf.get("meshes", []):
+                for p in m.get("primitives", []):
+                    pos = vgltf["accessors"][p["attributes"]["POSITION"]]
+                    for v in (*pos.get("min", []), *pos.get("max", [])):
+                        if not math.isfinite(float(v)):
+                            errors.append(f"assets/vehicles/{vp.name}: NaN/inf vertex bounds")
+                            break
+            print(f"  OK assets/vehicles/{vp.name}: {len(v_raw)/1024:.1f} KB | nodes={len(vnodes)} | exts={vgltf.get('extensionsUsed', [])}")
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:
