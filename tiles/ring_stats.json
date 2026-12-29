@@ -1,0 +1,189 @@
+[
+  {
+    "id": "E703_N3155",
+    "origin_utm": [
+      703000,
+      3155000
+    ],
+    "total": 1624,
+    "excluded_hero": 0,
+    "kept_gis": 1624,
+    "real_height_pct": 91.1,
+    "glass_office": 9,
+    "height_sources": {
+      "default:class_area": 145,
+      "google_ob25d:2023": 1479
+    },
+    "tris_lod1": 17380,
+    "bytes_lod1": 407012,
+    "tris_lod2": 10558,
+    "bytes_lod2": 249176
+  },
+  {
+    "id": "E704_N3155",
+    "origin_utm": [
+      704000,
+      3155000
+    ],
+    "total": 495,
+    "excluded_hero": 0,
+    "kept_gis": 495,
+    "real_height_pct": 74.9,
+    "glass_office": 25,
+    "height_sources": {
+      "google_ob25d:2023": 369,
+      "default:class_area": 124,
+      "osm:levels": 2
+    },
+    "tris_lod1": 6312,
+    "bytes_lod1": 155272,
+    "tris_lod2": 3781,
+    "bytes_lod2": 91476
+  },
+  {
+    "id": "E705_N3155",
+    "origin_utm": [
+      705000,
+      3155000
+    ],
+    "total": 226,
+    "excluded_hero": 0,
+    "kept_gis": 226,
+    "real_height_pct": 65.0,
+    "glass_office": 0,
+    "height_sources": {
+      "google_ob25d:2023": 147,
+      "default:class_area": 79
+    },
+    "tris_lod1": 2566,
+    "bytes_lod1": 66632,
+    "tris_lod2": 886,
+    "bytes_lod2": 25804
+  },
+  {
+    "id": "E703_N3154",
+    "origin_utm": [
+      703000,
+      3154000
+    ],
+    "total": 537,
+    "excluded_hero": 0,
+    "kept_gis": 537,
+    "real_height_pct": 81.9,
+    "glass_office": 13,
+    "height_sources": {
+      "google_ob25d:2023": 440,
+      "default:class_area": 97
+    },
+    "tris_lod1": 6424,
+    "bytes_lod1": 156224,
+    "tris_lod2": 4148,
+    "bytes_lod2": 99348
+  },
+  {
+    "id": "E704_N3154",
+    "origin_utm": [
+      704000,
+      3154000
+    ],
+    "total": 583,
+    "excluded_hero": 9,
+    "kept_gis": 574,
+    "real_height_pct": 81.8,
+    "glass_office": 13,
+    "height_sources": {
+      "osm:levels": 9,
+      "default:class_area": 106,
+      "google_ob25d:2023": 467,
+      "osm:height": 1
+    },
+    "tris_lod1": 6965,
+    "bytes_lod1": 169040,
+    "tris_lod2": 5372,
+    "bytes_lod2": 128460
+  },
+  {
+    "id": "E705_N3154",
+    "origin_utm": [
+      705000,
+      3154000
+    ],
+    "total": 511,
+    "excluded_hero": 0,
+    "kept_gis": 511,
+    "real_height_pct": 71.8,
+    "glass_office": 45,
+    "height_sources": {
+      "google_ob25d:2023": 362,
+      "default:class_area": 144,
+      "osm:levels": 5
+    },
+    "tris_lod1": 6665,
+    "bytes_lod1": 165280,
+    "tris_lod2": 4211,
+    "bytes_lod2": 101584
+  },
+  {
+    "id": "E703_N3153",
+    "origin_utm": [
+      703000,
+      3153000
+    ],
+    "total": 611,
+    "excluded_hero": 0,
+    "kept_gis": 611,
+    "real_height_pct": 82.7,
+    "glass_office": 31,
+    "height_sources": {
+      "default:class_area": 106,
+      "google_ob25d:2023": 501,
+      "osm:levels": 4
+    },
+    "tris_lod1": 8305,
+    "bytes_lod1": 196380,
+    "tris_lod2": 5654,
+    "bytes_lod2": 130360
+  },
+  {
+    "id": "E704_N3153",
+    "origin_utm": [
+      704000,
+      3153000
+    ],
+    "total": 912,
+    "excluded_hero": 0,
+    "kept_gis": 912,
+    "real_height_pct": 87.3,
+    "glass_office": 26,
+    "height_sources": {
+      "google_ob25d:2023": 787,
+      "default:class_area": 116,
+      "osm:levels": 8,
+      "osm:height": 1
+    },
+    "tris_lod1": 10034,
+    "bytes_lod1": 246384,
+    "tris_lod2": 7834,
+    "bytes_lod2": 189628
+  },
+  {
+    "id": "E705_N3153",
+    "origin_utm": [
+      705000,
+      3153000
+    ],
+    "total": 2484,
+    "excluded_hero": 0,
+    "kept_gis": 2484,
+    "real_height_pct": 92.8,
+    "glass_office": 3,
+    "height_sources": {
+      "google_ob25d:2023": 2306,
+      "default:class_area": 178
+    },
+    "tris_lod1": 26834,
+    "bytes_lod1": 626156,
+    "tris_lod2": 19537,
+    "bytes_lod2": 459568
+  }
+]

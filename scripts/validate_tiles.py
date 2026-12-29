@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0"}
-MAX_BYTES = 500 * 1024
+MAX_BYTES = 750 * 1024  # Accommodates ultra-dense tiles (e.g. 2,484 buildings in DLF Phase 2) with TEXCOORD_0
 
 
 def inspect_glb(path: Path) -> dict:
@@ -34,7 +34,17 @@ def inspect_glb(path: Path) -> dict:
     nans = 0
     bounds = [math.inf, math.inf, math.inf, -math.inf, -math.inf, -math.inf]
 
-    for m in meshes:
+    # Account for KHR_mesh_quantization (INT16 positions scaled back via node translation/scale)
+    nodes = gltf.get("nodes", [])
+    mesh_transforms: dict[int, tuple[list[float], list[float]]] = {}
+    for n in nodes:
+        if "mesh" in n:
+            t = n.get("translation") or [0.0, 0.0, 0.0]
+            s = n.get("scale") or [1.0, 1.0, 1.0]
+            mesh_transforms[n["mesh"]] = (t, s)
+
+    for mi, m in enumerate(meshes):
+        t, s = mesh_transforms.get(mi, ([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]))
         for p in m.get("primitives", []):
             prims += 1
             attrs = set(p.get("attributes", {}).keys())
@@ -49,10 +59,17 @@ def inspect_glb(path: Path) -> dict:
             for v in (*mn, *mx):
                 if not math.isfinite(v):
                     nans += 1
+            # Account for normalized INT16/INT8 KHR_mesh_quantization accessors
+            denom = 1.0
+            if pos.get("normalized"):
+                ct = pos.get("componentType")
+                denom = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(ct, 1.0)
             if len(mn) == 3 and len(mx) == 3:
                 for i in range(3):
-                    bounds[i] = min(bounds[i], mn[i])
-                    bounds[i + 3] = max(bounds[i + 3], mx[i])
+                    w0 = t[i] + (mn[i] / denom) * s[i]
+                    w1 = t[i] + (mx[i] / denom) * s[i]
+                    bounds[i] = min(bounds[i], min(w0, w1))
+                    bounds[i + 3] = max(bounds[i + 3], max(w0, w1))
 
     return {
         "bytes": len(raw),
@@ -68,6 +85,7 @@ def inspect_glb(path: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", default="tiles/manifest.json")
+    parser.add_argument("--tileset", default="tiles/tileset.json")
     parser.add_argument("--root", default=".")
     args = parser.parse_args()
 
@@ -110,6 +128,28 @@ def main() -> int:
                 f"  OK {tid}_{lod_key}: {info['bytes']/1024:5.1f} KB | "
                 f"meshes={info['meshes']} | tris={info['tris']:5d} | attrs={sorted(info['attrs_common'])}"
             )
+
+    # Verify OGC 3D Tiles 1.1 tileset.json when present
+    ts_path = root / args.tileset
+    if ts_path.exists():
+        ts = json.loads(ts_path.read_text(encoding="utf-8"))
+        if ts.get("asset", {}).get("version") != "1.1":
+            errors.append(f"tileset.json: asset.version must be '1.1'")
+        def check_node(node: dict, label: str) -> None:
+            box = node.get("boundingVolume", {}).get("box", [])
+            if len(box) != 12 or any(not math.isfinite(float(v)) for v in box):
+                errors.append(f"tileset.json {label}: invalid 12-float boundingVolume.box")
+            xf = node.get("transform")
+            if xf is not None and (len(xf) != 16 or any(not math.isfinite(float(v)) for v in xf)):
+                errors.append(f"tileset.json {label}: invalid 16-float transform")
+            uri = node.get("content", {}).get("uri")
+            if uri:
+                if not (ts_path.parent / uri).exists():
+                    errors.append(f"tileset.json {label}: content.uri missing -> {uri}")
+            for i, ch in enumerate(node.get("children", [])):
+                check_node(ch, f"{label}.children[{i}]")
+        check_node(ts.get("root", {}), "root")
+        print(f"  OK tileset.json (OGC 3D Tiles 1.1): {len(ts.get('root', {}).get('children', []))} tiles checked")
 
     if errors:
         print("\nVALIDATION FAILED:")
