@@ -394,6 +394,19 @@ def main() -> int:
                             break
             print(f"  OK assets/vehicles/{vp.name}: {len(v_raw)/1024:.1f} KB | nodes={len(vnodes)} | exts={vgltf.get('extensionsUsed', [])}")
 
+    # Validate MIT Microsoft Rocketbox avatar & animation GLBs (assets/avatars/*.glb)
+    av_dir = root / "assets" / "avatars"
+    if av_dir.exists():
+        for ap in sorted(av_dir.glob("*.glb")):
+            a_raw = ap.read_bytes()
+            if len(a_raw) > 1700 * 1024:
+                errors.append(f"assets/avatars/{ap.name}: size {len(a_raw)/1024:.1f} KB exceeds 1700 KB cap")
+            ajlen = struct.unpack("<I", a_raw[12:16])[0]
+            agltf = json.loads(a_raw[20 : 20 + ajlen].decode("utf-8"))
+            if "EXT_meshopt_compression" not in agltf.get("extensionsUsed", []):
+                errors.append(f"assets/avatars/{ap.name}: missing EXT_meshopt_compression")
+            print(f"  OK assets/avatars/{ap.name}: {len(a_raw)/1024:.1f} KB | skins={len(agltf.get('skins', []))} | anims={len(agltf.get('animations', []))}")
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:

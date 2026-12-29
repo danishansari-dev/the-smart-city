@@ -19,10 +19,11 @@ import {
 } from './audio/soundEngine';
 import {
   BIRD_COUNT, DUST_COUNT, TRAIL_COUNT, birdCol, birdDummy, birdGeo, birdMesh, birdWingData, birds,
-  diners, dustPool, dustPuffMesh, fxDummy, initHumanRigs, npcs, player, spawnDustBurst, tableColliders,
+  diners, dustPool, dustPuffMesh, fxDummy, initHumanRigs, initRocketboxHumans, npcs, player, spawnDustBurst, tableColliders,
   trailMesh, trailPool,
 } from './living/npcs';
 import { resolveHumanClip } from './living/humanRig';
+import { resolveRocketboxClip } from './living/rocketboxRig';
 import { plane } from './player/planeController';
 import { resolveCollisions } from './player/walkController';
 import {
@@ -346,11 +347,15 @@ function animate() {
     livingState.squashY += (1.0 - livingState.squashY) * (1 - Math.exp(-14 * dt));
     livingState.camDipY += (0.0 - livingState.camDipY) * (1 - Math.exp(-12 * dt));
 
-    // Animate character rig with speed-matched cadence (zero moonwalking!)
+    // Animate character rig (Rocketbox PBR -> human_rig fallback -> procedural limbs)
     player.root.position.copy(state.pos);
     player.root.rotation.y = state.charYaw;
     player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
-    if (player.rig) {
+    if (player.rbRig) {
+      const { clip, timeScale } = resolveRocketboxClip({ speedMs: vel.speed });
+      player.rbRig.setClip(clip, 0.20);
+      player.rbRig.update(dt, 0, timeScale);
+    } else if (player.rig) {
       const pClip = resolveHumanClip({
         speedMs: vel.speed,
         onGround: state.onGround,
@@ -544,7 +549,24 @@ function animate() {
     n.curYaw += yawDelta * (1 - Math.exp(-5.0 * dt));
     n.g.rotation.y = n.curYaw;
 
-    if (n.rig) {
+    if (n.rbRig) {
+      n.g.position.y = n.path.y;
+      n.g.rotation.z = 0;
+      const { clip, timeScale } = resolveRocketboxClip({
+        speedMs: n.speedM * speedMul,
+        waving: n.waveTimer > 0,
+      });
+      n.rbRig.setClip(clip, 0.24);
+      if (!state.planeMode && distP < 5.5) {
+        const toPlayerYaw = Math.atan2(-(state.pos.x - n.hx), -(state.pos.z - n.hz));
+        const headRel = Math.atan2(Math.sin(toPlayerYaw - n.curYaw), Math.cos(toPlayerYaw - n.curYaw));
+        n.rbRig.setHeadLookYaw(headRel);
+      } else {
+        n.rbRig.setHeadLookYaw(0);
+      }
+      const distCam = Math.hypot(n.hx - camera.position.x, n.hz - camera.position.z);
+      n.rbRig.update(dt, distCam, timeScale);
+    } else if (n.rig) {
       n.g.position.y = n.path.y;
       n.g.rotation.z = 0;
       const nClip = resolveHumanClip({
@@ -582,9 +604,12 @@ function animate() {
     }
   }
   updateYukaCrowd(dt, state.pos.x, state.pos.z, !state.planeMode && state.pos.y < 2.2);
-  // Seated cafe guests (rigged Sit clip with distance throttling, procedural fallback eat swing)
+  // Seated cafe guests (Rocketbox motion-captured sit_table_idle -> human_rig Sit fallback)
   for (const d of diners) {
-    if (d.rig) {
+    if (d.rbRig) {
+      const dCam = Math.hypot(d.g.position.x - camera.position.x, d.g.position.z - camera.position.z);
+      d.rbRig.update(dt, dCam, 1.0);
+    } else if (d.rig) {
       const dCam = Math.hypot(d.g.position.x - camera.position.x, d.g.position.z - camera.position.z);
       d.rig.update(dt, dCam);
     } else if (d.pose === 'eat') {
@@ -817,5 +842,6 @@ initHeroLoader();
 initGisStreamer(() => {});
 initYukaCrowd(npcs, tableColliders);
 void initHumanRigs();
+void initRocketboxHumans();
 void initRealisticTrafficModels();
 animate();
