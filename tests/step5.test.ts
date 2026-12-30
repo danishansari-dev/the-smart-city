@@ -11,8 +11,8 @@ async function loadRapierNode() {
   return RAPIER;
 }
 
-describe('Step #5 · Lazy Rapier3D Drive Mode (SUV 4-wheel & Auto-Rickshaw 3-wheel)', () => {
-  const kinds: DriveVehicleKind[] = ['suv', 'auto'];
+describe('Step #5 · Lazy Rapier3D Drive Mode (SUV, Auto-Rickshaw, Bus & Bike)', () => {
+  const kinds: DriveVehicleKind[] = ['suv', 'auto', 'bus', 'bike'];
 
   for (const kind of kinds) {
     it(`${kind}: settles upright, accelerates in +Z, steers, respects cap, brakes & resets cleanly`, async () => {
