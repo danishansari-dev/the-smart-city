@@ -34,6 +34,37 @@ const NO_CAST_SHADOW_MATS = [
   'BollardGlow',
 ];
 
+/**
+ * Signature of a material's effective visual state (ported from `git-city`'s `MergedStatic.tsx`).
+ * Lets identical Blender/GLB materials with different UUIDs merge into a single draw call.
+ */
+function materialLookKey(m: THREE.Material): string {
+  const a = m as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial;
+  return [
+    m.type,
+    a.color?.getHexString() ?? '',
+    a.emissive?.getHexString() ?? '',
+    a.emissiveIntensity ?? '',
+    a.roughness ?? '',
+    a.metalness ?? '',
+    a.envMapIntensity ?? '',
+    a.map?.uuid ?? '',
+    a.emissiveMap?.uuid ?? '',
+    a.normalMap?.uuid ?? '',
+    a.roughnessMap?.uuid ?? '',
+    a.metalnessMap?.uuid ?? '',
+    a.flatShading ? 1 : 0,
+    a.wireframe ? 1 : 0,
+    m.transparent ? 1 : 0,
+    m.opacity,
+    m.toneMapped ? 1 : 0,
+    m.side,
+    m.depthWrite ? 1 : 0,
+    m.depthTest ? 1 : 0,
+    m.blending,
+  ].join('|');
+}
+
 function stripToBatchAttrs(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
   if (!src.attributes.position) return null;
   const g = src.index ? src.toNonIndexed() : src.clone();
@@ -129,7 +160,7 @@ export function batchStaticMeshesByQuadrant(
     }
 
     const hasUv = Boolean(g.attributes.uv);
-    const key = `${quad}|${mat.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${hasUv ? 1 : 0}`;
+    const key = `${quad}|${materialLookKey(mat)}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${hasUv ? 1 : 0}`;
     let entry = buckets.get(key);
     if (!entry) {
       entry = {
