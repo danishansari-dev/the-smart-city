@@ -401,11 +401,28 @@ if (birdMesh.instanceColor) birdMesh.instanceColor.needsUpdate = true;
 birdMesh.frustumCulled = false;
 scene.add(birdMesh);
 
-// (D2) Pooled Ground Dust Puffs (+1 InstancedMesh, 32 soft quads, 0 per-frame allocations!)
+// (D2) Pooled Ground Dust Puffs (+1 InstancedMesh, 32 soft radial puffs, 0 per-frame allocations!)
 export const DUST_COUNT = 32;
-const dustPuffGeo = new THREE.PlaneGeometry(0.65, 0.65);
+function makeSoftDustTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(214,207,194,0.85)');
+  g.addColorStop(0.45, 'rgba(214,207,194,0.38)');
+  g.addColorStop(1.0, 'rgba(214,207,194,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const dustPuffGeo = new THREE.PlaneGeometry(0.75, 0.75);
 const dustPuffMat = new THREE.MeshBasicMaterial({
-  color: 0xd6cfc2, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide,
+  map: makeSoftDustTexture(), color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide,
 });
 export const dustPuffMesh = new THREE.InstancedMesh(dustPuffGeo, dustPuffMat, DUST_COUNT);
 export const dustPool = Array.from({ length: DUST_COUNT }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 0.55, scale: 0.3 }));
