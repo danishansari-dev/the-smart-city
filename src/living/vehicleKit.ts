@@ -1,5 +1,52 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarGroupEntry, WheelRef } from '../state/types';
+
+/**
+ * Merges static body panels of a procedural vehicle by material UUID while leaving
+ * spinning wheels, headlights, and taillights untouched so each vehicle takes ~5 draw calls instead of ~20.
+ */
+function mergeStaticVehicleBody(body: THREE.Group, skip: Set<THREE.Object3D>): void {
+  body.updateMatrixWorld(true);
+  const inv = body.matrixWorld.clone().invert();
+  const buckets = new Map<string, { mat: THREE.Material; castShadow: boolean; geos: THREE.BufferGeometry[]; srcs: THREE.Mesh[] }>();
+  const matTmp = new THREE.Matrix4();
+  for (const child of [...body.children]) {
+    const m = child as THREE.Mesh;
+    if (!m.isMesh || skip.has(m) || Array.isArray(m.material) || !m.material) continue;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    matTmp.multiplyMatrices(inv, m.matrixWorld);
+    g.applyMatrix4(matTmp);
+    const key = `${m.material.uuid}|${m.castShadow ? 1 : 0}|${g.attributes.uv ? 1 : 0}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { mat: m.material, castShadow: m.castShadow, geos: [], srcs: [] };
+      buckets.set(key, b);
+    }
+    b.geos.push(g);
+    b.srcs.push(m);
+  }
+  for (const b of buckets.values()) {
+    if (b.srcs.length < 2) {
+      b.geos.forEach((g) => g.dispose());
+      continue;
+    }
+    const merged = mergeGeometries(b.geos, false);
+    b.geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const bm = new THREE.Mesh(merged, b.mat);
+    bm.castShadow = b.castShadow;
+    body.add(bm);
+    for (const s of b.srcs) {
+      body.remove(s);
+      s.geometry.dispose();
+    }
+  }
+}
 
 function makeBusDestTex(label: string): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -205,6 +252,14 @@ export function createIndianVehicle(
       wheelMeshes.push(makeWheel(0.36, 0.22, wx, 0.36, 0.88, body));
     }
   }
+
+  // Collapse static chassis/trim/glass panels per material while keeping spinning wheels & lights separate
+  const skipBody = new Set<THREE.Object3D>([
+    ...headMeshes,
+    ...tailMeshes,
+    ...wheelMeshes.map((w) => w.mesh),
+  ]);
+  mergeStaticVehicleBody(body, skipBody);
 
   return {
     group: root,
