@@ -120,9 +120,11 @@ if (gIsWall && gStyle >= 0) {
     float ceilBand = smoothstep(0.76, 0.90, roomV) * step(abs(roomU - 0.5), 0.35);
     vec3 glassTint = mix(vec3(0.14, 0.24, 0.34), diffuseColor.rgb * 0.62, 0.45);
     vec3 roomCol = mix(glassTint * 0.65, vec3(0.62, 0.66, 0.72) + wallBias * 0.1, ceilBand * 0.45);
-    float fresnel = pow(1.0 - vz, 2.2) * 0.32;
-    roomCol += vec3(0.32, 0.46, 0.62) * fresnel;
-    vec3 frameCol = diffuseColor.rgb * 0.52;
+    float fresnel = pow(1.0 - vz, 2.2) * 0.40;
+    roomCol += vec3(0.28, 0.48, 0.68) * fresnel;
+    float floorShadow = smoothstep(0.06, 0.22, f.y);
+    roomCol *= mix(0.80, 1.04, floorShadow);
+    vec3 frameCol = diffuseColor.rgb * 0.46;
     diffuseColor.rgb = mix(frameCol, roomCol, glassMask);
   } else if (gStyle == 1) {
     // 1: RETAIL & MALL — Tall storefront (0..4.8 m), dark signage fascia (4.8..5.8 m), upper panels
@@ -149,8 +151,10 @@ if (gIsWall && gStyle >= 0) {
       float slab = step(fy, 0.14);
       float underShade = smoothstep(0.14, 0.34, fy);
       float balcWin = step(0.20, fract(gUv.x / 4.2)) * step(fract(gUv.x / 4.2), 0.76) * step(0.22, fy) * step(fy, 0.78);
-      vec3 wallCol = diffuseColor.rgb * mix(0.76, 1.0, underShade);
-      wallCol = mix(wallCol, vec3(0.20, 0.24, 0.29), balcWin * 0.82);
+      vec3 wallCol = diffuseColor.rgb * mix(0.72, 1.02, underShade);
+      float railLine = step(0.14, fy) * step(fy, 0.28) * step(0.12, fract(gUv.x / 4.2)) * step(fract(gUv.x / 4.2), 0.88);
+      wallCol = mix(wallCol, vec3(0.24, 0.28, 0.34), railLine * 0.45);
+      wallCol = mix(wallCol, vec3(0.16, 0.21, 0.28), balcWin * 0.86);
       diffuseColor.rgb = mix(wallCol, vec3(0.92, 0.90, 0.86), slab);
     }
   } else if (gStyle == 3) {
@@ -205,10 +209,31 @@ if (abs(vGisWorldNormal.y) < 0.55 && int(floor(vGisStyle + 0.5)) >= 0) {
   float thresh = (eStyle == 0) ? 0.56 : (eStyle == 1 ? 0.52 : (eStyle == 2 ? 0.64 : (eStyle == 3 ? 0.72 : 0.82)));
   float lit = step(thresh, mix(rnd, suiteRnd, 0.45)) * winArea;
 
-  // Ground-floor retail storefronts glow warmer & brighter at night
+  // Ground-floor retail storefronts glow warmer & brighter at night + CyberHub-style neon fascia signage strips!
   if (eStyle == 1 && vGisWorldUv.y > 0.25 && vGisWorldUv.y < 4.5) {
     float bay = fract(vGisWorldUv.x / 5.2);
-    lit = max(lit, step(0.10, bay) * step(bay, 0.90) * 0.95);
+    lit = max(lit, step(0.10, bay) * step(bay, 0.90) * 0.96);
+  }
+  vec3 signageEmit = vec3(0.0);
+  if (eStyle == 1 && vGisWorldUv.y > 4.92 && vGisWorldUv.y < 5.68) {
+    float sBay = floor(vGisWorldUv.x / 5.2);
+    float sF = fract(vGisWorldUv.x / 5.2);
+    float sMask = step(0.12, sF) * step(sF, 0.88) * step(0.28, gHash(vec3(sBay, eFid, 19.0)));
+    float sPal = gHash(vec3(sBay, eFid, 23.0));
+    vec3 sCol = sPal < 0.25
+      ? vec3(0.22, 0.74, 0.97)
+      : (sPal < 0.50
+          ? vec3(0.98, 0.74, 0.24)
+          : (sPal < 0.75 ? vec3(0.98, 0.44, 0.52) : vec3(0.30, 0.88, 0.66)));
+    float sFade = 1.0 - smoothstep(420.0, 1150.0, length(cameraPosition - vGisWorldPos));
+    signageEmit = sCol * sMask * sFade * 0.92;
+  }
+  // Subtle warm ground-floor shop glow for urban village lanes at dusk/night
+  if (eStyle == 3 && vGisWorldUv.y > 0.3 && vGisWorldUv.y < 2.5) {
+    float uBay = floor(vGisWorldUv.x / 2.8);
+    float uF = fract(vGisWorldUv.x / 2.8);
+    float uOpen = step(0.62, gHash(vec3(uBay, eFid, 29.0))) * step(0.18, uF) * step(uF, 0.82);
+    signageEmit += vec3(1.0, 0.78, 0.48) * uOpen * 0.65;
   }
 
   // Realistic temperature split: 3500-4500K office/retail vs 2700-3100K residential/village
@@ -216,7 +241,7 @@ if (abs(vGisWorldNormal.y) < 0.55 && int(floor(vGisStyle + 0.5)) >= 0) {
   vec3 resCol = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.88, 0.68), gHash(vec3(cell, eFid + 17.0)));
   vec3 glowCol = (eStyle == 0 || eStyle == 1 || eStyle == 4) ? officeCol : resCol;
 
-  vec3 finalEmit = glowCol * lit * (eStyle == 1 ? 1.15 : 0.92);
+  vec3 finalEmit = glowCol * lit * (eStyle == 1 ? 1.18 : 0.94) + signageEmit;
 
   // Golf Course Rd / Cyber Square signature night lighting (strictly zero during day via uDuskFactor!)
   // Uses fwidth() AA + structural mullion breaks every 6.5 m + distance fade to eliminate moire shimmer!
