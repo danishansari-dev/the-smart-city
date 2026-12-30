@@ -198,6 +198,8 @@ declare global {
   interface Window {
     __TSC_DEBUG__?: {
       snapshot: () => AppDebugSnapshot;
+      drawCallAudit?: () => unknown;
+      plazaAnomalyAudit?: () => unknown;
     };
     webkitAudioContext?: typeof AudioContext;
   }
