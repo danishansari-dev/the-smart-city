@@ -23,7 +23,7 @@ export interface EnterableVehicle {
   source: 'hero' | 'city' | 'parked';
   label: string;
   driveKind: 'suv' | 'auto';
-  customGlb?: 'sports_coupe' | 'concept_coupe';
+  customGlb?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
   worldX: number;
   worldZ: number;
   yaw: number;
@@ -180,21 +180,23 @@ function ensureLightRig(): VehicleLightRig {
 export async function initRealisticTrafficModels(): Promise<void> {
   if (_modelsStarted) return;
   _modelsStarted = true;
-  const [sportsTpl, conceptTpl] = await Promise.all([
+  const [sportsTpl, conceptTpl, autoTpl] = await Promise.all([
     loadVehicleGlb('sports_coupe'),
     loadVehicleGlb('concept_coupe'),
+    loadVehicleGlb('auto_rickshaw'),
   ]);
   const slots: Array<{
     tpl: THREE.Object3D | null;
-    kind: 'sports_coupe' | 'concept_coupe';
+    kind: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
     x: number;
     laneZ: number;
     dir: number;
-    paint: number;
+    paint?: number;
   }> = [
     { tpl: sportsTpl, kind: 'sports_coupe', x: -30, laneZ: 35.8, dir: 1, paint: 0xb91c1c },
     { tpl: conceptTpl, kind: 'concept_coupe', x: 44, laneZ: 22.5, dir: -1, paint: 0x1e3a8a },
     { tpl: conceptTpl, kind: 'concept_coupe', x: -8, laneZ: 39.5, dir: 1, paint: 0xcbd5e1 },
+    { tpl: autoTpl, kind: 'auto_rickshaw', x: 18, laneZ: 22.5, dir: -1 },
   ];
   for (const s of slots) {
     if (!s.tpl) continue;
@@ -212,8 +214,8 @@ export async function initRealisticTrafficModels(): Promise<void> {
     carGroups.push({
       group: wrapper,
       dir: s.dir,
-      baseSpeed: s.kind === 'sports_coupe' ? 18.5 : 15.8,
-      speed: s.kind === 'sports_coupe' ? 18.5 : 15.8,
+      baseSpeed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8),
+      speed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8),
       laneZ: s.laneZ,
       homeX: s.x,
       halfLen: prep.halfLen,
@@ -225,7 +227,7 @@ export async function initRealisticTrafficModels(): Promise<void> {
       hornCooldown: 0,
       blockedByPlayer: false,
       localFwd: true,
-      hornProfile: 'car',
+      hornProfile: s.kind === 'auto_rickshaw' ? 'auto' : 'car',
       customGlb: s.kind,
     } as any);
   }

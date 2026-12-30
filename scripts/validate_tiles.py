@@ -377,11 +377,16 @@ def main() -> int:
     if veh_dir.exists():
         for vp in sorted(veh_dir.glob("*.glb")):
             v_raw = vp.read_bytes()
-            if len(v_raw) > 1600 * 1024:
-                errors.append(f"assets/vehicles/{vp.name}: size {len(v_raw)/1024:.1f} KB exceeds 1600 KB cap")
+            max_cap = 250 * 1024 if vp.name == "auto_rickshaw.glb" else 1600 * 1024
+            if len(v_raw) > max_cap:
+                errors.append(f"assets/vehicles/{vp.name}: size {len(v_raw)/1024:.1f} KB exceeds {max_cap//1024} KB cap")
             vjlen = struct.unpack("<I", v_raw[12:16])[0]
             vgltf = json.loads(v_raw[20 : 20 + vjlen].decode("utf-8"))
             vnodes = [n.get("name", "") for n in vgltf.get("nodes", [])]
+            if vp.name == "auto_rickshaw.glb":
+                req_w = {"wheel_f", "wheel_rl", "wheel_rr"}
+                if not req_w.issubset(set(vnodes)):
+                    errors.append(f"assets/vehicles/auto_rickshaw.glb: missing required wheel nodes {sorted(req_w - set(vnodes))}")
             has_wheels = any("wheel" in nm.lower() for nm in vnodes)
             if not has_wheels:
                 errors.append(f"assets/vehicles/{vp.name}: missing wheel nodes")
