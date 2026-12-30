@@ -14,6 +14,7 @@ import { birds, metroBeamMat, metroBeamMesh, npcGroup, npcs, diners } from '../l
 import { resolveBuildingInfo } from '../gis/landmarks';
 import { batchStaticMeshesByQuadrant } from './quadrantBatcher';
 import { createIndianVehicle } from '../living/vehicleKit';
+import { VEHICLE_SKINS, getPooledPaintMaterial } from '../living/vehicleSkins';
 
 export function initHeroLoader(): void {
 // Load exported DLF Cyber City .glb
@@ -215,7 +216,7 @@ loader.load(
     metroParts.forEach((m) => metroGroup.attach(m));
 
     // Reparent each car into a movable group with world center & lane metadata for smart AI braking!
-    Object.entries(carBuckets).forEach(([id, parts]) => {
+    Object.entries(carBuckets).forEach(([id, parts], carIdx) => {
       const g = new THREE.Group();
       scene.add(g);
       parts.forEach((p) => g.attach(p));
@@ -242,16 +243,9 @@ loader.load(
           pm.envMapIntensity = 1.55;
           pm.color.setHex(0x24384e);
         } else if (pn.includes('_Lower') || pn.includes('_Roof')) {
-          pm.metalness = Math.max(pm.metalness ?? 0, 0.55);
-          pm.roughness = Math.min(pm.roughness ?? 0.5, 0.28);
-          pm.envMapIntensity = 1.45;
-          if (pm.isMeshPhysicalMaterial) {
-            pm.clearcoat = 0.85;
-            pm.clearcoatRoughness = 0.14;
-          }
-          if (pm.name === 'CarBlack' && pm.color.r < 0.08) {
-            pm.color.setHex(0x202630);
-          }
+          // Replace flat monochrome Blender car paints with vibrant glossy Vice City clearcoat finishes!
+          const skin = VEHICLE_SKINS[carIdx % VEHICLE_SKINS.length];
+          p.material = getPooledPaintMaterial(skin, { useLiveryMap: false });
         }
       });
       // Pivot-safe wheel spin setup: re-center each wheel geometry to its true hub origin once!
@@ -290,12 +284,8 @@ loader.load(
       ['auto',  56, 39.5,  1, 0x0b7a3b],
       ['bus',   18, 26.2, -1, 0x0f766e],
       ['bus',  -42, 35.8,  1, 0xea580c],
-      ['bike', -18, 22.5, -1, 0xef4444],
-      ['bike',  92, 26.2, -1, 0x2563eb],
-      ['bike',  -6, 39.5,  1, 0xf59e0b],
-      ['bike',  76, 35.8,  1, 0x10b981],
-      ['suv',  -98, 26.2, -1, 0x334155],
-      ['suv',   28, 39.5,  1, 0x991b1b],
+      ['suv',  -98, 26.2, -1, 0x06d6d6],
+      ['suv',   28, 39.5,  1, 0xfb4f78],
     ];
     for (const [kind, sx, lz, dir, col] of indianMix) {
       // Avoid spawning directly on top of an existing Blender car in the same lane
