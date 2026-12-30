@@ -95,6 +95,77 @@ if (ENABLE_DEBUG || ENABLE_GIS) {
       cameraPos: [Number(camera.position.x.toFixed(2)), Number(camera.position.y.toFixed(2)), Number(camera.position.z.toFixed(2))],
       skylineHiddenCount: runtime.skylineHiddenCount,
     }),
+    /**
+     * Groups all visible meshes by top-level scene child / prefix to pinpoint draw-call offenders.
+     */
+    drawCallAudit: () => {
+      const buckets = new Map<string, { drawCalls: number; mats: Set<string>; instanced: number; sample: string[] }>();
+      scene.traverse((raw) => {
+        const m = raw as THREE.Mesh;
+        if (!m.isMesh || !m.visible) return;
+        let cur: THREE.Object3D = m;
+        while (cur.parent && cur.parent !== scene) cur = cur.parent;
+        const name = cur.name || cur.type || 'unnamed';
+        let key = name;
+        if (name.startsWith('GIS_')) key = name.split('_').slice(0, 2).join('_');
+        let b = buckets.get(key);
+        if (!b) {
+          b = { drawCalls: 0, mats: new Set(), instanced: 0, sample: [] };
+          buckets.set(key, b);
+        }
+        b.drawCalls++;
+        if ((m as THREE.InstancedMesh).isInstancedMesh) b.instanced++;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) if (mat) b.mats.add(mat.uuid);
+        if (b.sample.length < 4 && m.name) b.sample.push(m.name);
+      });
+      const rows = Array.from(buckets.entries())
+        .map(([bucket, b]) => ({
+          bucket,
+          drawCalls: b.drawCalls,
+          uniqueMats: b.mats.size,
+          instanced: b.instanced,
+          sample: b.sample,
+        }))
+        .sort((a, b) => b.drawCalls - a.drawCalls);
+      console.table(rows.slice(0, 20));
+      return rows;
+    },
+    /**
+     * Finds floating or coplanar meshes inside the CyberHub plaza (stage z-fight & wedge checks).
+     */
+    plazaAnomalyAudit: () => {
+      const box = new THREE.Box3();
+      const center = new THREE.Vector3();
+      const floating: Array<{ name: string; parent: string; minY: number; maxY: number; x: number; z: number; mat: string }> = [];
+      const stageMeshes: Array<{ name: string; minY: number; maxY: number; mat: string }> = [];
+      scene.traverse((raw) => {
+        const m = raw as THREE.Mesh;
+        if (!m.isMesh || !m.visible || (m as THREE.InstancedMesh).isInstancedMesh) return;
+        box.setFromObject(m);
+        if (box.isEmpty()) return;
+        box.getCenter(center);
+        const dist = Math.hypot(center.x - 11, center.z - 0);
+        if (dist > 40) return;
+        const mn = m.name || '';
+        const matName = Array.isArray(m.material) ? 'multi' : (m.material?.name || '');
+        if (/amphi|stage|plaza|step/i.test(mn)) {
+          stageMeshes.push({ name: mn, minY: Number(box.min.y.toFixed(3)), maxY: Number(box.max.y.toFixed(3)), mat: matName });
+        }
+        if (box.min.y >= 4.0 && box.min.y <= 25.0 && box.max.y - box.min.y < 18.0) {
+          floating.push({
+            name: mn || '(anon)',
+            parent: m.parent?.name || m.parent?.type || '',
+            minY: Number(box.min.y.toFixed(2)),
+            maxY: Number(box.max.y.toFixed(2)),
+            x: Number(center.x.toFixed(1)),
+            z: Number(center.z.toFixed(1)),
+            mat: matName,
+          });
+        }
+      });
+      return { stageMeshes, floatingCount: floating.length, floating: floating.slice(0, 40) };
+    },
   };
 }
 
