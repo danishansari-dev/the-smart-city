@@ -6,6 +6,7 @@ import { camera, renderer } from '../scene/renderer';
 import { player } from '../living/npcs';
 import { plane } from '../player/planeController';
 import { togglePlaneMode } from '../ui/hud';
+import { PLANE_FLIGHT } from '../player/planeFlightMath';
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
@@ -141,11 +142,11 @@ export function openInfoCard(info: any) {
   activeVisitTarget = info.visit || null;
   activeFlyTarget = info.fly || null;
   infoVisitBtn.textContent = activeFlyTarget ? 'Fly Over' : 'Visit Spot';
-  // Dynamic offset beneath top HUD bar so #info-card never overlaps wrapped Landmarks/teleport buttons!
-  const hudTopEl = document.querySelector('.hud-top .teleports') || document.querySelector('.hud-top');
-  if (hudTopEl) {
-    infoCard.style.top = `${Math.max(64, Math.ceil(hudTopEl.getBoundingClientRect().bottom + 10))}px`;
-  }
+  // Dynamic offset cleanly in top-right since top teleport buttons were removed for a distraction-free skyline view
+  const hudTopEl = document.querySelector('.hud-top .teleports');
+  infoCard.style.top = hudTopEl && hudTopEl.getBoundingClientRect().height > 0
+    ? `${Math.max(64, Math.ceil(hudTopEl.getBoundingClientRect().bottom + 10))}px`
+    : '14px';
   infoCard.classList.add('open');
 }
 export function flyToLandmark(fly: any) {
@@ -214,7 +215,7 @@ infoVisitBtn.addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     infoCard.classList.remove('open');
-    const lmMenu = document.getElementById('lm-menu')!;
+    const lmMenu = document.getElementById('lm-menu');
     if (lmMenu) lmMenu.classList.remove('open');
   }
 });
@@ -285,10 +286,10 @@ window.addEventListener('mousemove', (e) => {
 });
 renderer.domElement.addEventListener('wheel', (e) => {
   if (state.planeMode) {
-    // Persistent cruise throttle: scroll up accelerates, scroll down eases down to hover (0)
-    state.planeThrottle = THREE.MathUtils.clamp((state.planeThrottle || 0) * Math.exp(-e.deltaY * 0.0025), 0, 58);
-    if (state.planeThrottle < 4 && e.deltaY > 0) state.planeThrottle = 0;
-    if (state.planeThrottle === 0 && e.deltaY < 0) state.planeThrottle = 10;
+    // Persistent cruise throttle capped calmly at PLANE_FLIGHT.maxThrottle (36 m/s ≈ 130 km/h)
+    state.planeThrottle = THREE.MathUtils.clamp((state.planeThrottle || 0) * Math.exp(-e.deltaY * 0.0020), 0, PLANE_FLIGHT.maxThrottle);
+    if (state.planeThrottle < 3 && e.deltaY > 0) state.planeThrottle = 0;
+    if (state.planeThrottle === 0 && e.deltaY < 0) state.planeThrottle = 8;
   } else {
     state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.006, 2.2, 14.0);
   }

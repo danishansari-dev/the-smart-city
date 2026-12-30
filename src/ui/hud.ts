@@ -8,6 +8,7 @@ import { birds, player, tableColliders } from '../living/npcs';
 import { plane } from '../player/planeController';
 import { resolveCollisions } from '../player/walkController';
 import { GTA_MOVE } from '../player/cameraController';
+import { PLANE_FLIGHT } from '../player/planeFlightMath';
 import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
 import {
   type EnterableVehicle,
@@ -283,7 +284,7 @@ export function renderControlsBar() {
   if (cruiseCtrl.active) {
     controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
   } else if (state.planeMode) {
-    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Drag</kbd> Look</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
   } else if (state.driveMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake/Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>F</kbd> Exit Car</span>';
   } else {
@@ -376,21 +377,25 @@ export function togglePlaneMode() {
   } else if (state.planeMode) {
     player.root.visible = false;
     plane.root.visible = !state.firstPerson;
-    // Take off smoothly right above CyberHub overlooking Gateway Tower & NH-48!
-    state.pos.set(11, Math.max(46, state.pos.y + 38), 64);
-    state.yaw = 0.08;
-    state.targetYaw = 0.08;
-    state.charYaw = 0.08;
-    state.pitch = -0.18;
-    state.targetPitch = -0.18;
+    // Panoramic aerial vantage above NH-48 overlooking CyberHub, Gateway Tower & full 12 km² skyline!
+    state.pos.set(PLANE_FLIGHT.spawn.x, Math.max(PLANE_FLIGHT.spawn.y, state.pos.y + 58), PLANE_FLIGHT.spawn.z);
+    state.yaw = PLANE_FLIGHT.spawn.yaw;
+    state.targetYaw = PLANE_FLIGHT.spawn.yaw;
+    state.charYaw = PLANE_FLIGHT.spawn.yaw;
+    state.pitch = PLANE_FLIGHT.defaultLookPitch;
+    state.targetPitch = PLANE_FLIGHT.defaultLookPitch;
     state.velX = 0;
     state.velZ = 0;
-    state.planeThrottle = 28.0;
-    state.planeSpeed = 28.0;
+    state.planeThrottle = PLANE_FLIGHT.defaultCruise;
+    state.planeSpeed = PLANE_FLIGHT.defaultCruise;
     state.planeYawRate = 0.0;
     state.planeClimbRate = 0.0;
-    state.planeCamY = state.pos.y + 4.0;
-    state.camDist = 11.5;
+    state.planeBank = 0.0;
+    state.planePitch = 0.0;
+    state.planeCamY = null;
+    state.camDist = PLANE_FLIGHT.defaultCamDist;
+    state.mouseIdleSec = 99;
+    runtime.snapCamNextFrame = true;
     btnPlane.textContent = '🚶 Walk Mode';
     btnPlane.classList.add('primary');
     zoneDot.style.background = '#f59e0b';
@@ -408,6 +413,7 @@ export function togglePlaneMode() {
     state.charYaw = 0;
     state.pitch = GTA_MOVE.defaultPitch;
     state.targetPitch = GTA_MOVE.defaultPitch;
+    state.planeCamY = null;
     state.camDist = GTA_MOVE.defaultCamDist;
     runtime.snapCamNextFrame = true;
     btnPlane.textContent = '✈ Plane Mode';
