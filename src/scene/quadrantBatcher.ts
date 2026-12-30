@@ -167,6 +167,9 @@ export function batchStaticMeshesByQuadrant(
     bm.castShadow = entry.castShadow;
     bm.receiveShadow = entry.receiveShadow;
     bm.userData.batchedCount = entry.sources.length;
+    // Batched geometry is already baked in world space, so skip per-frame matrix updates
+    bm.matrixAutoUpdate = false;
+    bm.updateMatrix();
     batchGroup.add(bm);
 
     // Detach merged static sources cleanly while leaving parent transforms intact for siblings
