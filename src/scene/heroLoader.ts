@@ -15,6 +15,7 @@ import { resolveBuildingInfo } from '../gis/landmarks';
 import { batchStaticMeshesByQuadrant } from './quadrantBatcher';
 import { createIndianVehicle } from '../living/vehicleKit';
 import { VEHICLE_SKINS, getPooledPaintMaterial } from '../living/vehicleSkins';
+import { initGurugramLandmarks } from './gurugramLandmarks';
 
 export function initHeroLoader(): void {
 // Load exported DLF Cyber City .glb
@@ -211,6 +212,8 @@ loader.load(
     });
 
     scene.add(root);
+    // Mount 4 real-world Gurugram landmark GLBs modeled from owner's photos (Ship Tower, Downtown, CyberHub Pylon, NH-48 Gateway)
+    initGurugramLandmarks(scene);
 
     // Reparent train parts so we can animate them smoothly
     metroParts.forEach((m) => metroGroup.attach(m));
