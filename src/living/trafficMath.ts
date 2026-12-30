@@ -69,3 +69,61 @@ export function isKinematicCarActive(visible: boolean): boolean {
 export function getKinematicCarY(visible: boolean): number {
   return visible ? 0.72 : -999;
 }
+
+/**
+ * Computes distance from player to an enterable vehicle with a capped half-length offset so
+ * a 10 m bus in a farther lane does not steal [F] from a sedan directly beside the player.
+ * @param playerX - Player world X coordinate
+ * @param playerZ - Player world Z coordinate
+ * @param carX - Vehicle center world X coordinate
+ * @param carZ - Vehicle center world Z coordinate
+ * @param halfLen - Vehicle half-length in meters
+ * @returns Adjusted proximity distance in meters
+ */
+export function computeEnterableDistance(
+  playerX: number,
+  playerZ: number,
+  carX: number,
+  carZ: number,
+  halfLen: number,
+): number {
+  const offset = Math.min(2.2, Math.max(0, halfLen * 0.45));
+  return Math.hypot(carX - playerX, carZ - playerZ) - offset;
+}
+
+/**
+ * Maps an RGB hex paint value into a short human-readable color name for vehicle HUD prompts.
+ * @param hex - 24-bit RGB color integer (e.g. 0xb91c1c)
+ * @returns Plain color word such as "Red", "Blue", "White", "Silver", or empty string when omitted
+ */
+export function describePaintColor(hex?: number): string {
+  if (hex === undefined || !Number.isFinite(hex)) return '';
+  const r = (hex >> 16) & 0xff;
+  const g = (hex >> 8) & 0xff;
+  const b = hex & 0xff;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) * 0.5 / 255;
+
+  const s = d === 0 ? 0 : d / (l > 0.5 ? 510 - max - min : max + min);
+  if (d < 24 || s < 0.28) {
+    if (l >= 0.88) return 'White';
+    if (l >= 0.58) return 'Silver';
+    if (l >= 0.20) return 'Grey';
+    return 'Black';
+  }
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+
+  if (h < 18 || h >= 342) return l < 0.40 ? 'Crimson' : 'Red';
+  if (h < 42) return l < 0.46 ? 'Bronze' : 'Orange';
+  if (h < 68) return l > 0.72 ? 'Champagne' : 'Yellow';
+  if (h < 168) return 'Green';
+  if (h < 200) return 'Teal';
+  if (h < 258) return 'Blue';
+  if (h < 300) return 'Purple';
+  return 'Pink';
+}

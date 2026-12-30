@@ -152,13 +152,14 @@ function restoreHijackedVehicle() {
  */
 function getParkedPlayerCandidate(): ParkedVehicleCandidate | null {
   if (!driveCtrl.isReady() || !driveCtrl.isVisible()) return null;
-  const isAuto = driveCtrl.getKind() === 'auto';
+  const visual = driveCtrl.getVisualDesc();
   return {
     worldX: driveCtrl.position.x,
     worldZ: driveCtrl.position.z,
     yaw: driveCtrl.headingYaw,
     driveKind: driveCtrl.getKind(),
-    label: isAuto ? 'Your Auto-Rickshaw' : 'Your Car',
+    visual,
+    label: `Your ${visual.label}`,
   };
 }
 
@@ -261,7 +262,7 @@ export async function enterVehicleWithF() {
   plane.root.visible = false;
   driveCtrl.setVisible(true);
   if (!isReenteringParked) {
-    driveCtrl.spawnVehicle(target.driveKind, pose.x, 1.2, pose.z, pose.yaw, target.customGlb);
+    driveCtrl.spawnVehicle(target.driveKind, pose.x, 1.2, pose.z, pose.yaw, target.visual);
   }
   runtime.snapCamNextFrame = true;
   enterFeedbackUntil = 0;
@@ -346,7 +347,7 @@ export async function toggleDriveMode() {
   btnDrive.textContent = '🚶 Walk';
   btnDrive.classList.add('primary');
   btnDriveHud.style.display = 'inline-block';
-  btnDriveHud.textContent = `0 km/h · ${driveCtrl.getKind() === 'auto' ? 'Auto' : 'SUV'}`;
+  btnDriveHud.textContent = `0 km/h · ${driveCtrl.getVisualLabel()}`;
   zoneDot.style.background = '#22c55e';
   zoneDot.style.boxShadow = '0 0 10px #22c55e';
   renderControlsBar();
@@ -356,8 +357,8 @@ btnDrive?.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement | null)?.blur();
 });
 btnDriveHud?.addEventListener('click', (e) => {
-  const next = driveCtrl.toggleVehicleKind();
-  btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${next === 'auto' ? 'Auto' : 'SUV'}`;
+  driveCtrl.toggleVehicleKind();
+  btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${driveCtrl.getVisualLabel()}`;
   (e.currentTarget as HTMLElement | null)?.blur();
 });
 

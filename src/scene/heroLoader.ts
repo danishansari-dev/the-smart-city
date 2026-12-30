@@ -269,11 +269,17 @@ loader.load(
         const radius = Math.max(0.28, (wb.max.z - wb.min.z) * 0.5);
         wheelMeshes.push({ mesh: wm, radius });
       });
+      // Extract the hero car's actual body paint hex so [F] entry spawns the exact same car color
+      const bodyPart = parts.find((p) => p.name.includes('_Lower')) ?? parts.find((p) => p.name.includes('_Roof'));
+      const bodyMat = bodyPart?.material as THREE.MeshStandardMaterial | undefined;
+      const paintHex = bodyMat?.color ? bodyMat.color.getHex() : undefined;
       // Car_N_Wheel cylinder axle is local Y (rotated +90 deg X in Blender) -> rotateY spins upright with ZERO tilt!
       carGroups.push({
         group: g, dir, baseSpeed, speed: baseSpeed,
         laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
         headMeshes, tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
+        vehicleKind: 'hero_blender',
+        paintHex,
       });
     });
 

@@ -6,15 +6,27 @@ import { playCarHorn } from '../audio/soundEngine';
 import { fxDummy, npcs } from './npcs';
 import { type VehicleLightConfig, type VehicleLightRig, createVehicleLightRig } from './vehicleLights';
 import { instantiateVehicleModel, loadVehicleGlb } from './vehicleModels';
+import { getSedanPaintHex } from './cityTraffic3D';
+import type { DriveVehicleKind, DriveVisualDesc, DriveVisualKind } from '../physics/driveMode';
 import {
   computeDoorExitPosition,
+  computeEnterableDistance,
+  describePaintColor,
   getKinematicCarY,
   isKinematicCarActive,
   resolveEnterableRadius,
   shouldCityCarBrake,
 } from './trafficMath';
 
-export { computeDoorExitPosition, getKinematicCarY, isKinematicCarActive, resolveEnterableRadius, shouldCityCarBrake };
+export {
+  computeDoorExitPosition,
+  computeEnterableDistance,
+  describePaintColor,
+  getKinematicCarY,
+  isKinematicCarActive,
+  resolveEnterableRadius,
+  shouldCityCarBrake,
+};
 
 const _tmpGisPlayer = new THREE.Vector3();
 const _tmpWorldCar = new THREE.Vector3();
@@ -22,7 +34,8 @@ const _tmpWorldCar = new THREE.Vector3();
 export interface EnterableVehicle {
   source: 'hero' | 'city' | 'parked';
   label: string;
-  driveKind: 'suv' | 'auto';
+  driveKind: DriveVehicleKind;
+  visual: DriveVisualDesc;
   customGlb?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
   worldX: number;
   worldZ: number;
@@ -36,7 +49,8 @@ export interface ParkedVehicleCandidate {
   worldX: number;
   worldZ: number;
   yaw: number;
-  driveKind: 'suv' | 'auto';
+  driveKind: DriveVehicleKind;
+  visual: DriveVisualDesc;
   label: string;
 }
 
@@ -82,14 +96,15 @@ export function findNearestEnterableVehicle(
   let bestDist = maxDist;
 
   if (parked) {
-    const halfLen = parked.driveKind === 'auto' ? 1.32 : 2.15;
-    const d = Math.hypot(parked.worldX - playerX, parked.worldZ - playerZ) - halfLen * 0.45;
+    const halfLen = parked.visual.halfLen ?? (parked.driveKind === 'bus' ? 4.9 : parked.driveKind === 'auto' ? 1.32 : parked.driveKind === 'bike' ? 1.0 : 2.15);
+    const d = computeEnterableDistance(playerX, playerZ, parked.worldX, parked.worldZ, halfLen);
     if (d < bestDist) {
       bestDist = d;
       best = {
         source: 'parked',
         label: parked.label,
         driveKind: parked.driveKind,
+        visual: parked.visual,
         worldX: parked.worldX,
         worldZ: parked.worldZ,
         yaw: parked.yaw,
@@ -102,29 +117,49 @@ export function findNearestEnterableVehicle(
     if (!c.group.visible) continue;
     const cx = c.homeX + c.group.position.x;
     const cz = c.laneZ;
-    const d = Math.hypot(cx - playerX, cz - playerZ) - Math.max(0, c.halfLen * 0.45);
+    const d = computeEnterableDistance(playerX, playerZ, cx, cz, c.halfLen);
     if (d < bestDist) {
       bestDist = d;
-      const isAuto = c.hornProfile === 'auto';
-      const isBus = c.hornProfile === 'bus';
-      const isBike = c.hornProfile === 'bike';
-      const customGlb = (c as any).customGlb as 'sports_coupe' | 'concept_coupe' | undefined;
-      const label = customGlb === 'sports_coupe'
+      const customGlb = (c as any).customGlb as 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | undefined;
+      const vKind = (c.vehicleKind ?? customGlb ?? (c.hornProfile === 'auto' ? 'auto' : c.hornProfile === 'bus' ? 'bus' : c.hornProfile === 'bike' ? 'bike' : 'hero_blender')) as DriveVisualKind;
+      const driveKind: DriveVehicleKind = vKind === 'auto' || vKind === 'auto_rickshaw'
+        ? 'auto'
+        : vKind === 'bus'
+          ? 'bus'
+          : vKind === 'bike'
+            ? 'bike'
+            : 'suv';
+      const colorWord = describePaintColor(c.paintHex);
+      const baseName = vKind === 'sports_coupe'
         ? 'Sports Coupe'
-        : customGlb === 'concept_coupe'
+        : vKind === 'concept_coupe'
           ? 'Concept GT'
-          : isAuto
+          : vKind === 'auto' || vKind === 'auto_rickshaw'
             ? 'Auto-Rickshaw'
-            : isBus
+            : vKind === 'bus'
               ? 'City Bus'
-              : isBike
+              : vKind === 'bike'
                 ? 'Bike'
-                : 'SUV';
+                : vKind === 'suv'
+                  ? 'SUV'
+                  : 'Sedan';
+      const label = (vKind === 'auto' || vKind === 'auto_rickshaw' || !colorWord)
+        ? baseName
+        : `${colorWord} ${baseName}`;
       best = {
         source: 'hero',
         label,
-        driveKind: isAuto ? 'auto' : 'suv',
+        driveKind,
         customGlb,
+        visual: {
+          visualKind: vKind,
+          label,
+          paintHex: c.paintHex,
+          cloneSource: vKind === 'hero_blender' ? c.group : undefined,
+          cloneDir: c.dir,
+          halfLen: c.halfLen,
+          halfWid: c.halfWid,
+        },
         worldX: cx,
         worldZ: cz,
         yaw: c.dir > 0 ? Math.PI / 2 : -Math.PI / 2,
@@ -141,14 +176,35 @@ export function findNearestEnterableVehicle(
       if (dc.hijacked) continue;
       if (dc.lastWx === undefined || dc.lastWz === undefined) continue;
       _tmpWorldCar.set(dc.lastWx, 0, dc.lastWz).applyMatrix4(gisState.root.matrixWorld);
-      const d = Math.hypot(_tmpWorldCar.x - playerX, _tmpWorldCar.z - playerZ) - (dc.halfLen ?? 2.0) * 0.45;
+      const d = computeEnterableDistance(playerX, playerZ, _tmpWorldCar.x, _tmpWorldCar.z, dc.halfLen ?? 2.0);
       if (d < bestDist) {
         bestDist = d;
         const isAuto = dc.kind === 'auto';
+        const isBus = dc.kind === 'bus';
+        const driveKind: DriveVehicleKind = isAuto ? 'auto' : isBus ? 'bus' : 'suv';
+        const vKind: DriveVisualKind = isAuto ? 'auto' : isBus ? 'bus' : 'sedan';
+        const paintHex = vKind === 'sedan'
+          ? getSedanPaintHex(dc.archIdx ?? 0)
+          : isBus
+            ? 0x0f766e
+            : 0x0b7a3b;
+        const colorWord = vKind === 'sedan' ? describePaintColor(paintHex) : '';
+        const label = isAuto
+          ? 'Auto-Rickshaw'
+          : isBus
+            ? 'City Bus'
+            : (colorWord ? `${colorWord} Sedan` : 'Sedan');
         best = {
           source: 'city',
-          label: isAuto ? 'Auto-Rickshaw' : dc.kind === 'bus' ? 'City Bus' : 'Sedan',
-          driveKind: isAuto ? 'auto' : 'suv',
+          label,
+          driveKind,
+          visual: {
+            visualKind: vKind,
+            label,
+            paintHex,
+            halfLen: dc.halfLen ?? (isBus ? 5.1 : isAuto ? 1.24 : 2.15),
+            halfWid: isBus ? 1.25 : isAuto ? 0.68 : 0.91,
+          },
           worldX: _tmpWorldCar.x,
           worldZ: _tmpWorldCar.z,
           yaw: (dc.lastYaw ?? 0) + rotY,
@@ -229,6 +285,8 @@ export async function initRealisticTrafficModels(): Promise<void> {
       localFwd: true,
       hornProfile: s.kind === 'auto_rickshaw' ? 'auto' : 'car',
       customGlb: s.kind,
+      vehicleKind: s.kind,
+      paintHex: s.paint,
     } as any);
   }
 }

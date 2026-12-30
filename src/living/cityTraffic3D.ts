@@ -94,6 +94,101 @@ const SEDAN_PALETTE = [
 ];
 
 /**
+ * Returns the exact palette hex color applied to an instanced city sedan slot so entering
+ * it with [F] spawns a drivable sedan with the exact same paint color.
+ * @param archetypeIdx - Local sedan instance index
+ * @returns 24-bit RGB paint hex integer
+ */
+export function getSedanPaintHex(archetypeIdx: number): number {
+  const safe = Math.abs(Math.floor(archetypeIdx)) % SEDAN_PALETTE.length;
+  return SEDAN_PALETTE[safe];
+}
+
+/**
+ * Builds a single drivable city sedan mesh matching the instanced 320-car city traffic
+ * proportions and paint color, with separate headlight/taillight meshes for brake bloom.
+ * @param paintHex - Body and roof paint color matching the approached city sedan
+ * @returns Group oriented along +X (to match vehicleKit / driveMode -90 deg Y rotation) plus light refs
+ */
+export function buildCitySedanEntry(paintHex: number): {
+  group: THREE.Group;
+  headMeshes: THREE.Mesh[];
+  tailMeshes: THREE.Mesh[];
+} {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  // Rotate +90 deg so the +Z cityTraffic3D sedan faces +X to match createIndianVehicle convention
+  body.rotation.y = Math.PI / 2;
+  group.add(body);
+
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: paintHex,
+    roughness: 0.30,
+    metalness: 0.48,
+    envMapIntensity: 1.15,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x263240,
+    roughness: 0.08,
+    metalness: 0.18,
+    envMapIntensity: 1.45,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.9, metalness: 0.05 });
+  const hlMat = new THREE.MeshStandardMaterial({
+    color: 0xfff4d6,
+    emissive: new THREE.Color(0xfff4d6),
+    emissiveIntensity: 1.9,
+    roughness: 0.25,
+    toneMapped: false,
+  });
+  const tlMat = new THREE.MeshStandardMaterial({
+    color: 0xff2a1e,
+    emissive: new THREE.Color(0xff2a1e),
+    emissiveIntensity: 1.85,
+    roughness: 0.25,
+    toneMapped: false,
+  });
+
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 4.30), paintMat);
+  lower.position.set(0, 0.60, 0);
+  lower.castShadow = true;
+  body.add(lower);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.50, 2.15), glassMat);
+  cabin.position.set(0, 1.12, -0.18);
+  cabin.castShadow = true;
+  body.add(cabin);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.08, 1.85), paintMat);
+  roof.position.set(0, 1.38, -0.18);
+  body.add(roof);
+
+  for (const wx of [-0.88, 0.88]) {
+    for (const wz of [-1.32, 1.32]) {
+      const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.58), tireMat);
+      wheel.position.set(wx, 0.29, wz);
+      wheel.castShadow = true;
+      body.add(wheel);
+    }
+  }
+
+  const headMeshes: THREE.Mesh[] = [];
+  const tailMeshes: THREE.Mesh[] = [];
+  for (const lx of [-0.62, 0.62]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), hlMat);
+    hl.position.set(lx, 0.64, 2.16);
+    body.add(hl);
+    headMeshes.push(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), tlMat);
+    tl.position.set(lx, 0.66, -2.16);
+    body.add(tl);
+    tailMeshes.push(tl);
+  }
+
+  return { group, headMeshes, tailMeshes };
+}
+
+/**
  * Creates a 3-draw-call InstancedMesh 3D traffic fleet across ALL 62 city road segments
  * in tiles/traffic_paths.json (replacing dot-only distant lights with real 3D vehicles!).
  */
