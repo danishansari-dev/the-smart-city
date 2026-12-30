@@ -14,7 +14,7 @@ export interface RooftopPropPlacement {
 const MAX_TANKS = 450;
 const MAX_HVAC = 450;
 const MAX_SOLAR = 400;
-const PROP_RADIUS_M = 220;
+const PROP_RADIUS_M = 380;
 const REPACK_MOVE_M = 25;
 
 /**
