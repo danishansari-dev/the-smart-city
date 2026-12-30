@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeDoorExitPosition,
+  computeEnterableDistance,
+  describePaintColor,
   getKinematicCarY,
   isKinematicCarActive,
   resolveEnterableRadius,
   shouldCityCarBrake,
 } from '../src/living/trafficMath';
+import { getSedanPaintHex } from '../src/living/cityTraffic3D';
 
 describe('PR #20 · Full-City Braking & GTA [F] Enter/Exit Vehicle', () => {
   it('stops cars when player stands ahead in lane and ignores adjacent lanes or cars past player', () => {
@@ -48,5 +51,28 @@ describe('PR #20 · Full-City Braking & GTA [F] Enter/Exit Vehicle', () => {
     // NH-48 curb (z=15.2) to nearest lane (z=22.5) is 7.3 m -> must be reachable
     expect(resolveEnterableRadius(true)).toBeGreaterThanOrEqual(8.5);
     expect(resolveEnterableRadius(false)).toBeGreaterThan(resolveEnterableRadius(true));
+  });
+
+  it('matches exact approached car color names, palette hexes & caps bus proximity bias (PR #31)', () => {
+    expect(describePaintColor(0xb91c1c)).toBe('Red');
+    expect(describePaintColor(0x991b1b)).toBe('Crimson');
+    expect(describePaintColor(0x1e3a8a)).toBe('Blue');
+    expect(describePaintColor(0xcbd5e1)).toBe('Silver');
+    expect(describePaintColor(0xe2e8f0)).toBe('White');
+    expect(describePaintColor(0x334155)).toBe('Grey');
+    expect(describePaintColor(0xea580c)).toBe('Orange');
+    expect(describePaintColor(0x0f766e)).toBe('Teal');
+    expect(describePaintColor(0x10b981)).toBe('Green');
+    expect(describePaintColor(undefined)).toBe('');
+
+    // City sedan palette wraps deterministically & never returns undefined
+    expect(getSedanPaintHex(0)).toBe(0xe2e8f0);
+    expect(getSedanPaintHex(3)).toBe(0x991b1b);
+    expect(getSedanPaintHex(7)).toBe(getSedanPaintHex(0));
+
+    // A sedan 3.2 m away beats a 10 m bus 5.0 m away despite the bus's longer half-length
+    const dSedan = computeEnterableDistance(0, 0, 3.2, 0, 2.15);
+    const dBus = computeEnterableDistance(0, 0, 5.0, 0, 5.1);
+    expect(dSedan).toBeLessThan(dBus);
   });
 });
