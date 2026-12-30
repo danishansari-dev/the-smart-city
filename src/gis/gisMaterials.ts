@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { livingState, runtime, timeOrder } from '../state/appState';
 import { TIME_MODES } from '../scene/themes';
 import { renderer } from '../scene/renderer';
+import { attachGurugram5StyleShader, computeDuskFactor } from './gurugramFacadeShader';
 
 // Shared procedural lit window facade materials for streamed GIS tiles (0 extra draw calls, uses TEXCOORD_0 world-meter UVs!)
 export function makeGisFacadePair(kind: string) {
@@ -286,11 +287,9 @@ export function getGisMatBundle(): Record<string, any> {
   const curKey = timeOrder[runtime.timeIdx];
   const tm = TIME_MODES[curKey];
   const initWallEmit = ({ day: 0.0, morning: 0.10, sunset: 0.60, rain: 0.70, night: 1.25, emerald: 1.15, cyberpunk: 1.35 } as Record<string, number>)[curKey] ?? 0.60;
+  const initDusk = computeDuskFactor(curKey);
+  const sharedDuskRef = { value: initDusk };
   const initAccent = ({ day: 0.15, morning: 0.35, sunset: 1.35, rain: 1.45, night: 1.85, emerald: 1.95, cyberpunk: 2.10 } as Record<string, number>)[curKey] ?? 1.35;
-  const pOff = makeGisFacadePair('office');
-  const pComm = makeGisFacadePair('comm');
-  const pRes = makeGisFacadePair('res');
-  const pUtil = makeGisFacadePair('utility');
   const tPark = makeFlatGrainTex('park');
   const tRdMaj = makeFlatGrainTex('road_major');
   const tRdMin = makeFlatGrainTex('road_minor');
@@ -314,7 +313,11 @@ export function getGisMatBundle(): Record<string, any> {
     });
     mat.userData.sharedGis = true;
     mat.userData.gisEmitMul = opts.emitMul ?? 1.0;
-    if (opts.threeZone) attachGis3ZoneShader(mat, !!opts.hasLobby, initWallEmit);
+    if (opts.gurugram5) {
+      attachGurugram5StyleShader(mat, initDusk, sharedDuskRef);
+    } else if (opts.threeZone) {
+      attachGis3ZoneShader(mat, !!opts.hasLobby, initWallEmit);
+    }
     return mat;
   };
   const accentMat = new THREE.MeshBasicMaterial({
@@ -325,12 +328,12 @@ export function getGisMatBundle(): Record<string, any> {
   });
   accentMat.userData.sharedGis = true;
   runtime.gisMatBundle = {
-    mat_glass_office: make('mat_glass_office', pOff, { color: 0xffffff, metalness: 0.72, roughness: 0.18, emitMul: 1.0, threeZone: true, hasLobby: true }),
-    mat_concrete_commercial: make('mat_concrete_commercial', pComm, { color: 0xffffff, metalness: 0.10, roughness: 0.70, emitMul: 0.85, threeZone: true, hasLobby: true }),
-    mat_residential: make('mat_residential', pRes, { color: 0xffffff, metalness: 0.04, roughness: 0.80, emitMul: 0.80, threeZone: true, hasLobby: false }),
-    mat_utility_low: make('mat_utility_low', pUtil, { color: 0xffffff, metalness: 0.04, roughness: 0.90 }),
+    mat_glass_office: make('mat_glass_office', null, { color: 0xffffff, metalness: 0.68, roughness: 0.18, emitMul: 1.0, gurugram5: true }),
+    mat_concrete_commercial: make('mat_concrete_commercial', null, { color: 0xffffff, metalness: 0.08, roughness: 0.72, emitMul: 0.9, gurugram5: true }),
+    mat_residential: make('mat_residential', null, { color: 0xffffff, metalness: 0.04, roughness: 0.80, emitMul: 0.85, gurugram5: true }),
+    mat_utility_low: make('mat_utility_low', null, { color: 0xffffff, metalness: 0.18, roughness: 0.78, emitMul: 0.75, gurugram5: true }),
     mat_roof_cap: make('mat_roof_cap', null, { color: 0x3b4252, metalness: 0.05, roughness: 0.92 }),
-    mat_lod2_walls: make('mat_lod2_walls', pComm, { color: 0xffffff, metalness: 0.22, roughness: 0.60, emitMul: 0.80, threeZone: true, hasLobby: false }),
+    mat_lod2_walls: make('mat_lod2_walls', null, { color: 0xffffff, metalness: 0.22, roughness: 0.60, emitMul: 0.85, gurugram5: true }),
     mat_lod2_roof: make('mat_lod2_roof', null, { color: 0x3b4252, metalness: 0.05, roughness: 0.92 }),
     mat_park_green: make('mat_park_green', tPark, { color: 0xc8d0b8, metalness: 0.0, roughness: 0.95, polyOffset: -1 }),
     mat_road_minor: make('mat_road_minor', tRdMin, { color: 0xd1d5db, metalness: 0.05, roughness: 0.90, polyOffset: -2 }),
