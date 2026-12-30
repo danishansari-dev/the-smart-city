@@ -8,7 +8,8 @@ export interface BatchStats {
   batchesCreated: number;
 }
 
-const SKIP_PREFIXES = ['Car_', 'Metro', 'Skyline_', 'Skywalk_Glass'];
+// Skyline_* are static distant rings (hidden when ?gis=1); batching them saves ~180 draw calls in Hero Only!
+const SKIP_PREFIXES = ['Car_', 'Metro', 'Skywalk_Glass'];
 const SKIP_EXACT = new Set([
   'Sidewalk_North',
   'Sidewalk_South',
