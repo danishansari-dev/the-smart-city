@@ -16,6 +16,7 @@ import { flyToLandmark, openInfoCard } from './landmarks';
 import { initGisTrafficStreams } from './gisTraffic';
 import { initGisRoadDetails } from './gisRoads';
 import { isGisBuildingMaterial } from './buildingMeta';
+import { registerCullSet } from './instanceCull';
 
 const gisTmpCam = new THREE.Vector3();
 const metaInFlight = new Set<string>();
@@ -253,33 +254,49 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
 
           if (proto.TreeTrunk && trees.length > 0) {
             const imTrunk = new THREE.InstancedMesh(proto.TreeTrunk, trunkMat, trees.length);
+            const trunkSrc = new Float32Array(trees.length * 16);
+            const trunkPos = new Float32Array(trees.length * 2);
             trees.forEach((t: any, i: number) => {
               dummy.position.set(t[0], 0, t[1]);
               dummy.rotation.set(0, t[3], 0);
               dummy.scale.setScalar(t[2]);
               dummy.updateMatrix();
               imTrunk.setMatrixAt(i, dummy.matrix);
+              trunkSrc.set(dummy.matrix.elements, i * 16);
+              trunkPos[i * 2] = t[0];
+              trunkPos[i * 2 + 1] = t[1];
             });
             imTrunk.instanceMatrix.needsUpdate = true;
             imTrunk.frustumCulled = false;
             gisRoot.add(imTrunk);
+            registerCullSet({ src: trunkSrc, pos: trunkPos, mesh: imTrunk, maxDistance: 1700, nearRadius: 320, groundY: 4 });
           }
           const addCanopyBatch = (geo: THREE.BufferGeometry | undefined, list: any[]) => {
             if (!geo || list.length === 0) return;
             const im = new THREE.InstancedMesh(geo, canopyMat, list.length);
+            const cSrc = new Float32Array(list.length * 16);
+            const cCols = new Float32Array(list.length * 3);
+            const cPos = new Float32Array(list.length * 2);
             list.forEach((t: any, i: number) => {
               dummy.position.set(t[0], 0, t[1]);
               dummy.rotation.set(0, t[3], 0);
               dummy.scale.setScalar(t[2]);
               dummy.updateMatrix();
               im.setMatrixAt(i, dummy.matrix);
+              cSrc.set(dummy.matrix.elements, i * 16);
+              cPos[i * 2] = t[0];
+              cPos[i * 2 + 1] = t[1];
               tmpCol.setHex(treePalette[t[4] % treePalette.length]);
               im.setColorAt(i, tmpCol);
+              cCols[i * 3] = tmpCol.r;
+              cCols[i * 3 + 1] = tmpCol.g;
+              cCols[i * 3 + 2] = tmpCol.b;
             });
             im.instanceMatrix.needsUpdate = true;
             if (im.instanceColor) im.instanceColor.needsUpdate = true;
             im.frustumCulled = false;
             gisRoot.add(im);
+            registerCullSet({ src: cSrc, colors: cCols, pos: cPos, mesh: im, maxDistance: 1700, nearRadius: 320, groundY: 7 });
           };
           addCanopyBatch(proto.CanopyBroadleaf, broadTrees);
           addCanopyBatch(proto.CanopyAvenue, aveTrees);
@@ -299,6 +316,11 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
             envScatterRefs.bulbMat = bulbMat;
             const imBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, lamps.length);
 
+            const poleSrc = new Float32Array(lamps.length * 16);
+            const bulbSrc = new Float32Array(lamps.length * 16);
+            const bulbCols = new Float32Array(lamps.length * 3);
+            const lampPos = new Float32Array(lamps.length * 2);
+
             lamps.forEach((l: any, i: number) => {
               const [dx, dz, rotY, tier, isElev] = l;
               const h = tierH[tier] ?? 8.2;
@@ -308,13 +330,20 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
               dummy.scale.set(1, h, 1);
               dummy.updateMatrix();
               imPoles.setMatrixAt(i, dummy.matrix);
+              poleSrc.set(dummy.matrix.elements, i * 16);
 
               dummy.position.set(dx, baseY + h, dz);
               dummy.scale.setScalar(tier === 0 ? 1.25 : 1.0);
               dummy.updateMatrix();
               imBulbs.setMatrixAt(i, dummy.matrix);
+              bulbSrc.set(dummy.matrix.elements, i * 16);
               tmpCol.setHex(tierCols[tier] ?? 0xffd285);
               imBulbs.setColorAt(i, tmpCol);
+              bulbCols[i * 3] = tmpCol.r;
+              bulbCols[i * 3 + 1] = tmpCol.g;
+              bulbCols[i * 3 + 2] = tmpCol.b;
+              lampPos[i * 2] = dx;
+              lampPos[i * 2 + 1] = dz;
             });
             imPoles.instanceMatrix.needsUpdate = true;
             imBulbs.instanceMatrix.needsUpdate = true;
@@ -323,6 +352,8 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
             imBulbs.frustumCulled = false;
             gisRoot.add(imPoles);
             gisRoot.add(imBulbs);
+            registerCullSet({ src: poleSrc, pos: lampPos, mesh: imPoles, maxDistance: 1200, nearRadius: 280, groundY: 4 });
+            registerCullSet({ src: bulbSrc, colors: bulbCols, pos: lampPos, mesh: imBulbs, maxDistance: 1900, nearRadius: 340, groundY: 9 });
 
             const poolLamps = lamps.filter((l: any) => l[3] <= 1);
             if (poolLamps.length > 0) {
@@ -341,6 +372,9 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
               });
               envScatterRefs.poolMat = poolMat;
               const imPools = new THREE.InstancedMesh(poolGeo, poolMat, poolLamps.length);
+              const poolSrc = new Float32Array(poolLamps.length * 16);
+              const poolCols = new Float32Array(poolLamps.length * 3);
+              const poolPos = new Float32Array(poolLamps.length * 2);
               poolLamps.forEach((l: any, i: number) => {
                 const [dx, dz, rotY, tier, isElev] = l;
                 const py = isElev ? 6.62 : 0.24;
@@ -350,8 +384,14 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
                 dummy.scale.set(tier === 0 ? 15 : 14, 1, tier === 0 ? 28 : 19);
                 dummy.updateMatrix();
                 imPools.setMatrixAt(i, dummy.matrix);
+                poolSrc.set(dummy.matrix.elements, i * 16);
                 tmpCol.setHex(tier === 0 ? 0xffaa36 : 0xffd285);
                 imPools.setColorAt(i, tmpCol);
+                poolCols[i * 3] = tmpCol.r;
+                poolCols[i * 3 + 1] = tmpCol.g;
+                poolCols[i * 3 + 2] = tmpCol.b;
+                poolPos[i * 2] = dx;
+                poolPos[i * 2 + 1] = dz;
               });
               imPools.instanceMatrix.needsUpdate = true;
               if (imPools.instanceColor) imPools.instanceColor.needsUpdate = true;
@@ -359,6 +399,7 @@ export function initGisStreamer(onLandmarksLoaded: (lmJson: any) => void): void 
               imPools.frustumCulled = false;
               envScatterRefs.poolMesh = imPools;
               gisRoot.add(imPools);
+              registerCullSet({ src: poolSrc, colors: poolCols, pos: poolPos, mesh: imPools, maxDistance: 1600, nearRadius: 320, groundY: 1 });
             }
           }
 
