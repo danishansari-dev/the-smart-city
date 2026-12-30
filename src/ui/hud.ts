@@ -744,7 +744,12 @@ const btnGis = document.getElementById('btn-gis');
 if (btnGis) {
   if (ENABLE_GIS) {
     btnGis.classList.add('primary');
-    btnGis.textContent = 'Hero Only';
+    btnGis.textContent = 'City: On (12 km²)';
+    btnGis.title = 'Click to switch to Hero Only (faster)';
+  } else {
+    btnGis.classList.remove('primary');
+    btnGis.textContent = 'City: Off (Hero)';
+    btnGis.title = 'Click to enable 12 km² Gurugram GIS City';
   }
   btnGis.addEventListener('click', () => {
     const u = new URL(window.location.href);
