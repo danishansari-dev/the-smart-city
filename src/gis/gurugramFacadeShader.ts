@@ -93,8 +93,9 @@ float gAaFade = clamp(1.0 - max(gFw.x, gFw.y) * 0.35, 0.0, 1.0);
 bool gIsWall = abs(vGisWorldNormal.y) < 0.55;
 
 if (gIsWall && gStyle >= 0) {
-  // Subtle street-level dust/moisture grounding (0..5.5 m)
-  diffuseColor.rgb *= mix(0.84, 1.0, clamp(gUv.y / 5.5, 0.0, 1.0));
+  // Base contact-AO grounding gradient (0..3.2 m -> 0.72..1.0) + soft street dust fade (0..5.5 m)
+  float baseAo = mix(0.72, 1.0, smoothstep(0.0, 3.2, gUv.y));
+  diffuseColor.rgb *= baseAo * mix(0.90, 1.0, clamp(gUv.y / 5.5, 0.0, 1.0));
 
   if (gStyle == 0) {
     // 0: GLASS OFFICE — Mullion grid, spandrels & tangent-free interior-mapped parallax office bays
@@ -179,6 +180,12 @@ if (gIsWall && gStyle >= 0) {
       diffuseColor.rgb = mix(baseInd, vec3(0.54, 0.62, 0.68), clere * 0.85);
     }
   }
+} else if (!gIsWall && vGisWorldNormal.y > 0.70 && gStyle >= 0) {
+  // Gravel / concrete terrace micro-noise breaks up flat aerial rooftops (+0 draw calls, 0 KB assets)
+  float rn1 = gHash(vec3(floor(gUv / 3.5), gFid + 5.0));
+  float rn2 = gHash(vec3(floor(gUv / 1.2), gFid + 13.0));
+  float terraceTone = mix(0.88, 1.08, rn1 * 0.65 + rn2 * 0.35);
+  diffuseColor.rgb *= terraceTone;
 }`,
       )
       .replace(

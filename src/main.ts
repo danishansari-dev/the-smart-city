@@ -5,8 +5,9 @@ import {
   runtime, state, timeOrder,
 } from './state/appState';
 import {
-  camera, composer, dynHeadlight, renderer, scene, zoneEl,
+  camera, composer, dynHeadlight, renderer, scene, sun, zoneEl,
 } from './scene/renderer';
+import { snapShadowCenterXZ } from './scene/shadowSnap';
 import {
   TIME_MODES, applyTimeMode, balloons, bannerTex, blimp, cloudGroup, dustCount, dustGeo, dustPos,
   meteor, meteorMat, meteorState, rainCount, rainDrops, rainGeo, rainMat, rainPos, skyDust, starMat,
@@ -888,6 +889,13 @@ function animate() {
     : (state.driveMode
       ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
       : detectZone(state.pos.x, state.pos.z)));
+  // Texel-snap the hero directional shadow camera while walking/driving so shadows never shimmer
+  if (!state.planeMode) {
+    const [sx, sz] = snapShadowCenterXZ(state.pos.x, state.pos.z, 230, 2048);
+    sun.target.position.set(sx, 0, sz);
+    sun.position.set(sx - 90, 68, sz + 85);
+    sun.target.updateMatrixWorld();
+  }
   drawMinimap();
   if (ENABLE_DEBUG) renderer.info.reset();
   composer.render();
