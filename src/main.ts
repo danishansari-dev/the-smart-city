@@ -787,36 +787,15 @@ function animate() {
     const b = birds[i];
     let flapFreq = 1.0, flapAmp = 0.0;
     if (b.isPigeon) {
-      const dp = state.planeMode ? 99 : Math.hypot(b.x - state.pos.x, b.z - state.pos.z);
-      if (dp < 3.8 && b.scared <= 0.1) b.scared = 10.0 + Math.random() * 4.0;
-      if (b.scared > 0) {
-        b.scared -= dt;
-        const ang = nowT * 1.45 + b.phase;
-        const tx = 11 + Math.cos(ang) * b.orbitR;
-        const tz = 1.5 + Math.sin(ang) * b.orbitR;
-        const ty = b.scared > 2.2 ? (7.5 + Math.sin(ang * 2) * 2.5) : b.baseY;
-        const dx = tx - b.x, dz = tz - b.z;
-        b.x += dx * dt * 1.8; b.z += dz * dt * 1.8; b.y += (ty - b.y) * dt * 2.4;
-        b.yaw = Math.atan2(-dx, -dz);
-        flapFreq = 18.0; flapAmp = 0.32;
-      } else {
-        // Calm strut & occasional head-peck dip cleanly on top of plaza pavers (avoiding umbrella tables!)
-        const ang = nowT * 0.24 + b.phase;
-        let tx = b.homeX + Math.sin(ang) * 0.85;
-        let tz = b.homeZ + Math.cos(ang * 1.3) * 0.85;
-        for (const tc of tableColliders) {
-          const rx = tx - tc.x, rz = tz - tc.z;
-          const rd = Math.hypot(rx, rz);
-          if (rd > 0.001 && rd < tc.r + 0.85) {
-            tx = tc.x + (rx / rd) * (tc.r + 0.85);
-            tz = tc.z + (rz / rd) * (tc.r + 0.85);
-          }
-        }
-        b.yaw = Math.atan2(-(tx - b.x), -(tz - b.z));
-        b.x = tx; b.z = tz; b.y = b.baseY + Math.max(0, Math.sin(nowT * 5 + b.phase)) * 0.035;
-        b.peck = Math.max(0, Math.sin(nowT * 4.2 + b.phase * 1.7)) > 0.72 ? 0.32 : 0.0;
-        flapFreq = 2.0; flapAmp = 0.015;
-      }
+      // Smooth soaring flock above the CyberHub canopy (no flat triangles hovering on the stage floor)
+      const ang = nowT * b.orbitSpeed + b.phase;
+      const nx = 11 + Math.cos(ang) * b.orbitR;
+      const nz = -2 + Math.sin(ang) * (b.orbitR * 0.72);
+      b.yaw = Math.atan2(-(nx - b.x), -(nz - b.z));
+      b.x = nx; b.z = nz; b.y = b.baseY + Math.sin(ang * 2.0) * 1.6;
+      b.peck = 0;
+      const gliding = Math.sin(nowT * 0.75 + b.phase) > 0.15;
+      flapFreq = gliding ? 2.0 : 8.5; flapAmp = gliding ? 0.04 : 0.24;
     } else {
       const ang = nowT * b.orbitSpeed + b.phase;
       const nx = b.homeX + Math.cos(ang) * b.orbitR;
