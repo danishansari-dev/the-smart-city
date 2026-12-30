@@ -132,10 +132,10 @@ export function renderZeppelinBannerTexture(ad: ZeppelinAdSpec): { map: THREE.Ca
   // Monumental stacked headline
   const lines = ad.title.split('\n');
   ctx.fillStyle = ad.ink;
-  ctx.font = '900 104px system-ui, -apple-system, sans-serif';
-  const startY = H / 2 - ((lines.length - 1) * 112) / 2 - 20;
+  ctx.font = '900 92px system-ui, -apple-system, sans-serif';
+  const startY = H / 2 - ((lines.length - 1) * 102) / 2 - 18;
   lines.forEach((ln, idx) => {
-    ctx.fillText(ln, W / 2, startY + idx * 112);
+    ctx.fillText(ln, W / 2, startY + idx * 102);
   });
 
   // Accent divider + subtitle + footer
@@ -157,36 +157,24 @@ export function renderZeppelinBannerTexture(ad: ZeppelinAdSpec): { map: THREE.Ca
 
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
+  // Critical for glTF UVs: GLTFLoader exports v=0 at the TOP edge (spreader bar)
+  map.flipY = false;
   map.anisotropy = 4;
   map.needsUpdate = true;
 
-  // Warm floodlight uplight emissive mask (brightest near top spreader bar & gentle hem wash!)
-  const ec = document.createElement('canvas');
-  ec.width = 128;
-  ec.height = 256;
-  const ectx = ec.getContext('2d')!;
-  const eg = ectx.createLinearGradient(0, 0, 0, 256);
-  eg.addColorStop(0.0, 'rgba(255,244,220,1.0)');
-  eg.addColorStop(0.45, 'rgba(255,236,204,0.68)');
-  eg.addColorStop(0.85, 'rgba(255,226,184,0.42)');
-  eg.addColorStop(1.0, 'rgba(255,214,160,0.58)');
-  ectx.fillStyle = eg;
-  ectx.fillRect(0, 0, 128, 256);
-  const emissiveMap = new THREE.CanvasTexture(ec);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.needsUpdate = true;
-
-  return { map, emissiveMap };
+  // Use the poster's own rich artwork as emissiveMap so dark navy/charcoal stays crisp
+  // while glowing typography pops like a floodlit monumental sky billboard!
+  return { map, emissiveMap: map };
 }
 
 /**
  * Attaches the pinned cloth wind-wave vertex shader to Banner_Cloth:
- *   - Top edge (vUv.y == 1.0) rigidly pinned to the dark-steel spreader bar
- *   - Gravity + billowing sine waves grow naturally toward the bottom hem (vUv.y == 0.0)
+ *   - Top edge (glTF uv.y == 0.0) rigidly pinned to the dark-steel spreader bar
+ *   - Gravity + billowing sine waves grow naturally toward the bottom hem (glTF uv.y == 1.0)
  *   - Scaled live by livingState.uWindAmp (boosted dramatically in Monsoon!)
  */
 function attachClothWindShader(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'tsc-zeppelin-cloth-v1';
+  mat.customProgramCacheKey = () => 'tsc-zeppelin-cloth-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = livingState.uTime;
     shader.uniforms.uWindAmp = livingState.uWindAmp;
@@ -195,10 +183,10 @@ function attachClothWindShader(mat: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        float drop = 1.0 - uv.y;
+        float drop = uv.y;
         float pin = pow(max(0.0, drop), 1.45);
-        float billow = sin(uTime * 1.25 - drop * 4.2 + uv.x * 1.8) * 1.55;
-        float ripple = cos(uTime * 2.40 - drop * 8.2 - uv.x * 3.1) * 0.38;
+        float billow = sin(uTime * 1.25 - drop * 4.2 + uv.x * 1.8) * 1.45;
+        float ripple = cos(uTime * 2.40 - drop * 8.2 - uv.x * 3.1) * 0.35;
         float gust = 0.72 + 0.28 * sin(uTime * 0.42);
         float disp = (billow + ripple) * gust * pin * max(0.65, uWindAmp);
         transformed.z += disp;
@@ -301,7 +289,7 @@ export async function initSilverZeppelins(scene: THREE.Scene, oldBlimp: THREE.Ob
 export function updateSilverZeppelins(dt: number, elapsedSec: number, timeModeKey: string): void {
   const isDay = timeModeKey === 'day';
   const isMorning = timeModeKey === 'morning';
-  const bannerEmit = isDay ? 0.08 : (isMorning ? 0.22 : (timeModeKey === 'sunset' ? 0.58 : 1.15));
+  const bannerEmit = isDay ? 0.12 : (isMorning ? 0.26 : (timeModeKey === 'sunset' ? 0.52 : 0.95));
   for (const z of activeZeppelins) {
     const t = elapsedSec * z.orbitSpeed + z.phase;
     const nx = z.baseX + Math.cos(t) * z.orbitRx;

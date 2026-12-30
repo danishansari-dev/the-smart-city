@@ -106,16 +106,16 @@ def add_box(name: str, loc, size, mat: bpy.types.Material, rot=(0.0, 0.0, 0.0)) 
 
 
 def build_tail_fins_and_gondola(mat_silver, mat_dark, mat_glass, mat_red, mat_green) -> None:
-    # 4 cruciform aerodynamic tail fins near tail (-X)
-    add_box("Fin_Top", (-29.5, 0.0, 7.6), (11.5, 0.45, 7.2), mat_silver)
-    add_box("Fin_Bot", (-29.5, 0.0, -7.6), (11.5, 0.45, 6.4), mat_silver)
-    add_box("Fin_Left", (-29.5, 7.8, 0.0), (11.5, 7.2, 0.45), mat_silver)
-    add_box("Fin_Right", (-29.5, -7.8, 0.0), (11.5, 7.2, 0.45), mat_silver)
+    # 4 cruciform aerodynamic tail fins embedded solidly into the tapered hull (zero floating gap!)
+    add_box("Fin_Top", (-25.5, 0.0, 6.2), (12.0, 0.55, 9.6), mat_silver)
+    add_box("Fin_Bot", (-25.5, 0.0, -6.2), (12.0, 0.55, 8.8), mat_silver)
+    add_box("Fin_Left", (-25.5, 6.2, 0.0), (12.0, 9.6, 0.55), mat_silver)
+    add_box("Fin_Right", (-25.5, -6.2, 0.0), (12.0, 9.6, 0.55), mat_silver)
 
     # Aviation nav beacons (red port, green starboard, red dorsal)
     for nm, pos, mat in (
-        ("Nav_Port", (-29.5, 11.4, 0.0), mat_red),
-        ("Nav_Starboard", (-29.5, -11.4, 0.0), mat_green),
+        ("Nav_Port", (-29.5, 10.9, 0.0), mat_red),
+        ("Nav_Starboard", (-29.5, -10.9, 0.0), mat_green),
         ("Strobe_Top", (-2.0, 0.0, 10.2), mat_red),
     ):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.55, location=pos)
@@ -172,11 +172,14 @@ def build_rigging_and_cloth_banner(mat_dark, mat_banner) -> None:
         c.data.materials.append(mat_dark)
 
     # Double-sided 20 m wide x 34 m tall cloth banner (16 x 24 subdivided grid for silky GLSL waves!)
+    # UV orientation verified against Three.js glTF export (flipY=false):
+    #   Blender +Y (Three -Z) viewer sees +X on LEFT -> flip_u=True puts u=0 on viewer's LEFT.
+    #   Blender -Y (Three +Z) viewer sees -X on LEFT -> flip_u=False puts u=0 on viewer's LEFT.
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     nx, nz = 16, 24
     w, h = 20.0, 34.0
-    for side_idx, (y_off, flip_u) in enumerate(((0.08, False), (-0.08, True))):
+    for side_idx, (y_off, flip_u) in enumerate(((0.08, True), (-0.08, False))):
         grid = []
         for iz in range(nz + 1):
             v = iz / nz  # 0 (bottom hem) -> 1 (top pinned spreader bar)
