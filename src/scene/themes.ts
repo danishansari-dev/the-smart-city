@@ -183,44 +183,74 @@ export const meteor = new THREE.Line(meteorGeo, meteorMat);
 scene.add(meteor);
 export const meteorState = { timer: 2.0, life: 0.0 };
 
-// Floating Hot-Air Balloons + Cruising Sky Blimp above DLF Cyber City (original MIT!)
+// Floating Hot-Air Balloons (mature dark jewel/earth matte ripstop + staggered propane throat glow!)
 export const skyCraftGroup = new THREE.Group();
 export const balloons: Array<any> = [];
 const balloonSpecs = [
-  { x: -48, y: 76, z: -20, col: 0xff5e7e, stripe: 0xffe066, r: 4.4, sp: 0.22, rad: 18 },
-  { x: 48,  y: 84, z: -12, col: 0x38bdf8, stripe: 0xf472b6, r: 5.0, sp: 0.16, rad: 22 },
-  { x: 8,   y: 96, z: -62, col: 0xa78bfa, stripe: 0x2dd4bf, r: 4.2, sp: 0.19, rad: 16 },
+  { x: -48, y: 76, z: -20, col: 0x132238, stripe: 0xb58234, trim: 0x23262e, r: 4.4, sp: 0.22, rad: 18 }, // Midnight Navy & Antique Gold
+  { x: 48,  y: 84, z: -12, col: 0x4a1520, stripe: 0xc8b69a, trim: 0x2a3038, r: 5.0, sp: 0.16, rad: 22 }, // Oxblood Burgundy & Warm Sand
+  { x: 8,   y: 96, z: -62, col: 0x7c3d18, stripe: 0x14333a, trim: 0x1b1f26, r: 4.2, sp: 0.19, rad: 16 }, // Burnt Copper & Deep Petrol
 ];
 balloonSpecs.forEach((b, idx) => {
   const g = new THREE.Group();
-  const env = new THREE.Mesh(
-    new THREE.SphereGeometry(b.r, 18, 14),
-    new THREE.MeshStandardMaterial({ color: b.col, roughness: 0.45, emissive: b.col, emissiveIntensity: 0.35 })
-  );
+  const uBurnerIntensity = { value: 0.25 };
+  const envMat = new THREE.MeshStandardMaterial({
+    color: b.col,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  envMat.customProgramCacheKey = () => 'tsc-balloon-throat-glow-v1';
+  envMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBurnerIntensity = uBurnerIntensity;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBalLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBalLocal = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float uBurnerIntensity;\nvarying vec3 vBalLocal;',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float hNorm = clamp((vBalLocal.y + ${b.r.toFixed(2)}) / ${(b.r * 2).toFixed(2)}, 0.0, 1.0);
+        float throatGlow = pow(clamp(1.0 - hNorm, 0.0, 1.0), 2.35);
+        float az = atan(vBalLocal.z, vBalLocal.x);
+        float seamShade = 0.82 + 0.18 * abs(sin(az * 6.0));
+        totalEmissiveRadiance += vec3(1.0, 0.55, 0.16) * throatGlow * seamShade * uBurnerIntensity * 1.25;`,
+      );
+  };
+  const env = new THREE.Mesh(new THREE.SphereGeometry(b.r, 20, 16), envMat);
   env.scale.set(1, 1.24, 1);
   g.add(env);
   const band = new THREE.Mesh(
-    new THREE.TorusGeometry(b.r * 0.99, b.r * 0.08, 10, 24),
-    new THREE.MeshStandardMaterial({ color: b.stripe, emissive: b.stripe, emissiveIntensity: 0.55 })
+    new THREE.TorusGeometry(b.r * 0.99, b.r * 0.075, 10, 24),
+    new THREE.MeshStandardMaterial({ color: b.stripe, roughness: 0.68, metalness: 0.18 }),
   );
   band.rotation.x = Math.PI / 2;
   g.add(band);
-  // Warm burner glow + wicker basket suspended underneath
-  const burner = new THREE.Mesh(
-    new THREE.SphereGeometry(0.65, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffcf70 })
+  // Subtle dark skirt throat + warm propane burner + wicker basket suspended underneath
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(b.r * 0.34, b.r * 0.20, b.r * 0.36, 12),
+    new THREE.MeshStandardMaterial({ color: b.trim, roughness: 0.82, metalness: 0.08 }),
   );
-  burner.position.y = -b.r * 1.32;
+  skirt.position.y = -b.r * 1.18;
+  g.add(skirt);
+  const burner = new THREE.Mesh(
+    new THREE.SphereGeometry(0.58, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffa742 }),
+  );
+  burner.position.y = -b.r * 1.38;
   g.add(burner);
   const basket = new THREE.Mesh(
     new THREE.BoxGeometry(1.4, 1.1, 1.4),
-    new THREE.MeshStandardMaterial({ color: 0x6d4528, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: 0x4e321d, roughness: 0.88 }),
   );
-  basket.position.y = -b.r * 1.62;
+  basket.position.y = -b.r * 1.66;
   g.add(basket);
   g.position.set(b.x, b.y, b.z);
   skyCraftGroup.add(g);
-  balloons.push({ g, base: b, phase: idx * 2.1 });
+  balloons.push({ g, base: b, phase: idx * 2.17, uBurnerIntensity });
 });
 
 // Sleek glowing Sky Blimp slowly orbiting across the horizon with CYBER HUB banner
