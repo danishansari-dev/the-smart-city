@@ -634,21 +634,30 @@ export function updateTrafficAndStreams(
           }
         });
       }
-      for (let ci = 0; ci < 3; ci++) {
-        const cp = samplePolyAt(tr.poly, tr.d - tr.dir * ci * 14.6);
-        fxDummy.position.set(cp.x, 11.45, cp.z);
-        fxDummy.rotation.set(0, Math.atan2(cp.tx * tr.dir, cp.tz * tr.dir), 0);
-        fxDummy.scale.set(1, 1, 1);
-        fxDummy.updateMatrix();
-        livingState.distTrainMesh.setMatrixAt(idx++, fxDummy.matrix);
+      const coaches = tr.coaches as THREE.Group[] | undefined;
+      const coachCount = coaches && coaches.length > 0 ? coaches.length : 4;
+      const railY = tr.lineSpec?.railTopY ?? 9.75;
+      for (let ci = 0; ci < coachCount; ci++) {
+        const cp = samplePolyAt(tr.poly, tr.d - tr.dir * ci * 14.4);
+        const yaw = Math.atan2(cp.tx * tr.dir, cp.tz * tr.dir);
+        if (coaches && coaches[ci]) {
+          coaches[ci].position.set(cp.x, railY, cp.z);
+          coaches[ci].rotation.set(0, yaw, 0);
+        } else {
+          fxDummy.position.set(cp.x, railY + 1.7, cp.z);
+          fxDummy.rotation.set(0, yaw, 0);
+          fxDummy.scale.set(1, 1, 1);
+          fxDummy.updateMatrix();
+          livingState.distTrainMesh.setMatrixAt(idx++, fxDummy.matrix);
+        }
       }
       if (livingState.distTrainLampMesh && livingState.distTrainLampMesh.visible) {
-        const hp = samplePolyAt(tr.poly, tr.d + tr.dir * 7.2);
-        const tp = samplePolyAt(tr.poly, tr.d - tr.dir * (2 * 14.6 + 7.2));
+        const hp = samplePolyAt(tr.poly, tr.d + tr.dir * 7.4);
+        const tp = samplePolyAt(tr.poly, tr.d - tr.dir * ((coachCount - 1) * 14.4 + 7.4));
         const hYaw = Math.atan2(hp.tx * tr.dir, hp.tz * tr.dir);
-        fxDummy.position.set(hp.x, 11.0, hp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.3); fxDummy.updateMatrix();
+        fxDummy.position.set(hp.x, railY + 1.25, hp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.3); fxDummy.updateMatrix();
         livingState.distTrainLampMesh.setMatrixAt(lIdx++, fxDummy.matrix);
-        fxDummy.position.set(tp.x, 11.0, tp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.1); fxDummy.updateMatrix();
+        fxDummy.position.set(tp.x, railY + 1.25, tp.z); fxDummy.rotation.set(0, hYaw, 0); fxDummy.scale.setScalar(1.1); fxDummy.updateMatrix();
         livingState.distTrainLampMesh.setMatrixAt(lIdx++, fxDummy.matrix);
       }
     }
