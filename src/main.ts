@@ -5,7 +5,7 @@ import {
   runtime, state, timeOrder,
 } from './state/appState';
 import {
-  camera, composer, dynHeadlight, renderer, scene, sun, zoneEl,
+  PERF_MODE, USE_BLOOM, camera, composer, dynHeadlight, renderer, scene, sun, zoneEl,
 } from './scene/renderer';
 import { snapShadowCenterXZ } from './scene/shadowSnap';
 import {
@@ -37,6 +37,7 @@ import {
   PLANE_FLIGHT, computeAerialFogScale, computePlaneAltInput, computePlaneCameraOffset, formatAerialLocationLabel,
 } from './player/planeFlightMath';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
+import { updateInstanceCulling } from './gis/instanceCull';
 import { updateGisSignals } from './gis/gisRoads';
 import { updateRooftopProps } from './gis/rooftopProps';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
@@ -85,6 +86,8 @@ if (ENABLE_DEBUG || ENABLE_GIS) {
         activeTiles: gisState.tiles.map((t) => ({ id: t.id, lod: t.activeLod, dist: Math.round(t.edgeDist) })),
       },
       fps: Number(smoothedFps.toFixed(1)),
+      perfMode: PERF_MODE,
+      bloom: USE_BLOOM,
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       geometries: renderer.info.memory.geometries,
@@ -971,11 +974,19 @@ function animate() {
     drawMinimap();
   }
   if (ENABLE_DEBUG) renderer.info.reset();
-  composer.render();
-  if (ENABLE_GIS && frameNow - gisState.lastTick > 250) {
-    gisState.lastTick = frameNow;
-    tickGisStreaming();
-    updateRooftopProps(camera.position);
+  // Low tier / ?bloom=0 bypasses EffectComposer completely for direct GPU rendering (git-city pattern)
+  if (USE_BLOOM) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+  if (ENABLE_GIS) {
+    updateInstanceCulling(gisState.root, camera, frameNow);
+    if (frameNow - gisState.lastTick > 250) {
+      gisState.lastTick = frameNow;
+      tickGisStreaming();
+      updateRooftopProps(camera.position);
+    }
   }
   if (debugHud && frameNow - lastDebugUpdate > 250) {
     lastDebugUpdate = frameNow;
