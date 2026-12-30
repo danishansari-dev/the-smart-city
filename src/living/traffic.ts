@@ -6,15 +6,21 @@ import { playCarHorn } from '../audio/soundEngine';
 import { fxDummy, npcs } from './npcs';
 import { type VehicleLightConfig, type VehicleLightRig, createVehicleLightRig } from './vehicleLights';
 import { instantiateVehicleModel, loadVehicleGlb } from './vehicleModels';
-import { computeDoorExitPosition, shouldCityCarBrake } from './trafficMath';
+import {
+  computeDoorExitPosition,
+  getKinematicCarY,
+  isKinematicCarActive,
+  resolveEnterableRadius,
+  shouldCityCarBrake,
+} from './trafficMath';
 
-export { computeDoorExitPosition, shouldCityCarBrake };
+export { computeDoorExitPosition, getKinematicCarY, isKinematicCarActive, resolveEnterableRadius, shouldCityCarBrake };
 
 const _tmpGisPlayer = new THREE.Vector3();
 const _tmpWorldCar = new THREE.Vector3();
 
 export interface EnterableVehicle {
-  source: 'hero' | 'city';
+  source: 'hero' | 'city' | 'parked';
   label: string;
   driveKind: 'suv' | 'auto';
   customGlb?: 'sports_coupe' | 'concept_coupe';
@@ -26,17 +32,71 @@ export interface EnterableVehicle {
   cityRef?: any;
 }
 
+export interface ParkedVehicleCandidate {
+  worldX: number;
+  worldZ: number;
+  yaw: number;
+  driveKind: 'suv' | 'auto';
+  label: string;
+}
+
 /**
- * Finds the closest enterable hero NH-48 or city-wide 3D vehicle within maxDist meters
- * so pressing [F] lets the player seamlessly hop in and drive ANY nearby vehicle!
+ * Resolves the latest world pose of an enterable vehicle right before spawning the Drive Mode chassis.
+ * Necessary because Rapier3D WASM lazy-loading can take hundreds of milliseconds while AI cars keep moving.
+ * @param target - Enterable vehicle selected by proximity lookup
+ * @returns Fresh world X, Z, and heading yaw in radians
+ */
+export function getEnterableWorldPose(target: EnterableVehicle): { x: number; z: number; yaw: number } {
+  if (target.source === 'hero' && target.heroRef) {
+    return {
+      x: target.heroRef.homeX + target.heroRef.group.position.x,
+      z: target.heroRef.laneZ,
+      yaw: target.heroRef.dir > 0 ? Math.PI / 2 : -Math.PI / 2,
+    };
+  }
+  if (target.source === 'city' && target.cityRef && gisState.root) {
+    const dc = target.cityRef;
+    if (dc.lastWx !== undefined && dc.lastWz !== undefined) {
+      _tmpWorldCar.set(dc.lastWx, 0, dc.lastWz).applyMatrix4(gisState.root.matrixWorld);
+      return {
+        x: _tmpWorldCar.x,
+        z: _tmpWorldCar.z,
+        yaw: (dc.lastYaw ?? 0) + gisState.root.rotation.y,
+      };
+    }
+  }
+  return { x: target.worldX, z: target.worldZ, yaw: target.yaw };
+}
+
+/**
+ * Finds the closest enterable hero NH-48 car, city-wide 3D vehicle, or the player's own parked car
+ * within maxDist meters so pressing [F] lets the player seamlessly hop in and drive ANY nearby vehicle.
  */
 export function findNearestEnterableVehicle(
   playerX: number,
   playerZ: number,
-  maxDist = 5.8,
+  maxDist = resolveEnterableRadius(true),
+  parked?: ParkedVehicleCandidate | null,
 ): EnterableVehicle | null {
   let best: EnterableVehicle | null = null;
   let bestDist = maxDist;
+
+  if (parked) {
+    const halfLen = parked.driveKind === 'auto' ? 1.32 : 2.15;
+    const d = Math.hypot(parked.worldX - playerX, parked.worldZ - playerZ) - halfLen * 0.45;
+    if (d < bestDist) {
+      bestDist = d;
+      best = {
+        source: 'parked',
+        label: parked.label,
+        driveKind: parked.driveKind,
+        worldX: parked.worldX,
+        worldZ: parked.worldZ,
+        yaw: parked.yaw,
+        distance: d,
+      };
+    }
+  }
 
   for (const c of carGroups) {
     if (!c.group.visible) continue;
@@ -197,6 +257,25 @@ export function updateTrafficAndStreams(
   const darkTime = curThemeKey !== 'day' && curThemeKey !== 'morning';
   for (let i = 0; i < carGroups.length; i++) {
     const c = carGroups[i];
+    // Skip hijacked (hidden) hero cars so they never cast phantom shadows, honk, or push the player
+    if (!c.group.visible) {
+      c.blockedByPlayer = false;
+      c.blockedTimer = 0;
+      c.speed = 0;
+      if (livingState.carShadowMesh && i < livingState.carShadowMesh.count) {
+        fxDummy.position.set(0, -999, 0);
+        fxDummy.scale.setScalar(0.001);
+        fxDummy.updateMatrix();
+        livingState.carShadowMesh.setMatrixAt(i, fxDummy.matrix);
+      }
+      if (livingState.carHazardMesh && i * 4 + 3 < livingState.carHazardMesh.count) {
+        fxDummy.position.set(0, -999, 0);
+        fxDummy.scale.setScalar(0.001);
+        fxDummy.updateMatrix();
+        for (let ci = 0; ci < 4; ci++) livingState.carHazardMesh.setMatrixAt(i * 4 + ci, fxDummy.matrix);
+      }
+      continue;
+    }
     const carX = c.homeX + c.group.position.x;
     let shouldStop = false;
     let blockedByPlayer = false;
@@ -230,11 +309,12 @@ export function updateTrafficAndStreams(
       }
     }
 
-    // 2. Also keep safe spacing behind the car ahead in the same lane
+    // 2. Also keep safe spacing behind the visible car ahead in the same lane
     if (!shouldStop) {
       for (let j = 0; j < carGroups.length; j++) {
         if (i === j) continue;
         const o = carGroups[j];
+        if (!o.group.visible) continue;
         if (o.dir !== c.dir || Math.abs(o.laneZ - c.laneZ) > 1.2) continue;
         const otherX = o.homeX + o.group.position.x;
         const gap = (otherX - carX) * c.dir;
