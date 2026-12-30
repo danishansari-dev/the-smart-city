@@ -1,0 +1,208 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type CityTrafficArchetype = 'sedan' | 'auto' | 'bus';
+
+export interface CityTraffic3DFleet {
+  sedanMesh: THREE.InstancedMesh;
+  autoMesh: THREE.InstancedMesh;
+  busMesh: THREE.InstancedMesh;
+  archetypes: CityTrafficArchetype[];
+  counts: { sedan: number; auto: number; bus: number };
+  updateMatrixAt: (globalIdx: number, archetypeIdx: number, x: number, y: number, z: number, yawRad: number) => void;
+  commit: () => void;
+  dispose: () => void;
+}
+
+/**
+ * Helper to create a vertex-colored box sub-part (non-indexed for clean mergeGeometries).
+ */
+function coloredBox(
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  hexColor: number,
+): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  g.translate(x, y, z);
+  const c = new THREE.Color(hexColor);
+  const count = g.attributes.position.count;
+  const cols = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    cols[i * 3] = c.r;
+    cols[i * 3 + 1] = c.g;
+    cols[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return g;
+}
+
+/**
+ * Builds 3 compact, low-poly vertex-colored Gurugram vehicle prototypes (front = +Z):
+ *   - Sedan/SUV (~4.3 m): body uses pure white so instanceColor tints each car uniquely!
+ *   - CNG Auto-Rickshaw (~2.7 m): classic green lower + yellow roof/canopy
+ *   - AC City Bus (~10.2 m): crisp ivory body + teal lower skirt + tinted panoramic windows
+ */
+export function buildCityVehicleGeometry(kind: CityTrafficArchetype): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  if (kind === 'sedan') {
+    parts.push(coloredBox(1.82, 0.56, 4.30, 0, 0.60, 0, 0xffffff));      // Body (tinted per instance)
+    parts.push(coloredBox(1.58, 0.50, 2.15, 0, 1.12, -0.18, 0x263240));  // Tinted cabin glass
+    parts.push(coloredBox(1.50, 0.08, 1.85, 0, 1.38, -0.18, 0xffffff));  // Roof
+    // 4 dark wheels
+    for (const wx of [-0.88, 0.88]) {
+      for (const wz of [-1.32, 1.32]) {
+        parts.push(coloredBox(0.24, 0.58, 0.58, wx, 0.29, wz, 0x16191f));
+      }
+    }
+  } else if (kind === 'auto') {
+    parts.push(coloredBox(1.26, 0.58, 2.48, 0, 0.54, 0, 0x148244));      // Classic green body
+    parts.push(coloredBox(1.22, 0.72, 2.18, 0, 1.18, -0.12, 0x1b2430));  // Open dark cab
+    parts.push(coloredBox(1.30, 0.26, 2.28, 0, 1.62, -0.10, 0xf2c21a));  // Yellow canopy roof
+    parts.push(coloredBox(0.20, 0.44, 0.44, 0, 0.22, 1.04, 0x16191f));   // Front wheel
+    parts.push(coloredBox(0.20, 0.44, 0.44, -0.60, 0.22, -0.86, 0x16191f));
+    parts.push(coloredBox(0.20, 0.44, 0.44,  0.60, 0.22, -0.86, 0x16191f));
+  } else {
+    parts.push(coloredBox(2.46, 1.15, 10.2, 0, 0.92, 0, 0x0f766e));      // Teal lower band
+    parts.push(coloredBox(2.42, 1.05, 10.0, 0, 2.02, 0, 0x1d2b3b));      // Window strip
+    parts.push(coloredBox(2.44, 0.42, 10.1, 0, 2.75, 0, 0xeef2f6));      // Ivory roof
+    parts.push(coloredBox(2.38, 0.30, 0.20, 0, 2.45, 5.05, 0xf59e0b));   // Route LED bar
+    for (const wx of [-1.22, 1.22]) {
+      for (const wz of [-3.3, 3.2]) {
+        parts.push(coloredBox(0.32, 0.86, 0.86, wx, 0.43, wz, 0x16191f));
+      }
+    }
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  if (!merged) throw new Error(`Failed to merge city vehicle geometry for ${kind}`);
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+const SEDAN_PALETTE = [
+  0xe2e8f0, // Pearl white
+  0x94a3b8, // Metallic silver
+  0x334155, // Graphite grey
+  0x991b1b, // Deep crimson
+  0xd6c7b2, // Champagne
+  0x6b4f3a, // Warm bronze
+  0x1e293b, // Midnight slate
+];
+
+/**
+ * Creates a 3-draw-call InstancedMesh 3D traffic fleet across ALL 62 city road segments
+ * in tiles/traffic_paths.json (replacing dot-only distant lights with real 3D vehicles!).
+ */
+export function createCityTraffic3DFleet(
+  parent: THREE.Object3D,
+  totalVehicles: number,
+  isArterialFn: (idx: number) => boolean,
+): CityTraffic3DFleet {
+  const archetypes: CityTrafficArchetype[] = [];
+  const localIndices: number[] = [];
+  let sedanCount = 0;
+  let autoCount = 0;
+  let busCount = 0;
+
+  for (let i = 0; i < totalVehicles; i++) {
+    const isArt = isArterialFn(i);
+    let kind: CityTrafficArchetype;
+    if (isArt && i % 4 === 0) {
+      kind = 'auto';
+      localIndices.push(autoCount++);
+    } else if (i % 13 === 0) {
+      kind = 'bus';
+      localIndices.push(busCount++);
+    } else {
+      kind = 'sedan';
+      localIndices.push(sedanCount++);
+    }
+    archetypes.push(kind);
+  }
+
+  const sedanGeo = buildCityVehicleGeometry('sedan');
+  const autoGeo = buildCityVehicleGeometry('auto');
+  const busGeo = buildCityVehicleGeometry('bus');
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.36,
+    metalness: 0.42,
+    envMapIntensity: 0.85,
+  });
+
+  const sedanMesh = new THREE.InstancedMesh(sedanGeo, mat, Math.max(1, sedanCount));
+  const autoMesh = new THREE.InstancedMesh(autoGeo, mat, Math.max(1, autoCount));
+  const busMesh = new THREE.InstancedMesh(busGeo, mat, Math.max(1, busCount));
+
+  sedanMesh.count = sedanCount;
+  autoMesh.count = autoCount;
+  busMesh.count = busCount;
+  sedanMesh.frustumCulled = false;
+  autoMesh.frustumCulled = false;
+  busMesh.frustumCulled = false;
+
+  const col = new THREE.Color();
+  for (let si = 0; si < sedanCount; si++) {
+    col.setHex(SEDAN_PALETTE[si % SEDAN_PALETTE.length]);
+    sedanMesh.setColorAt(si, col);
+  }
+  if (sedanMesh.instanceColor) sedanMesh.instanceColor.needsUpdate = true;
+
+  parent.add(sedanMesh, autoMesh, busMesh);
+
+  const dummy = new THREE.Object3D();
+
+  return {
+    sedanMesh,
+    autoMesh,
+    busMesh,
+    archetypes,
+    counts: { sedan: sedanCount, auto: autoCount, bus: busCount },
+    updateMatrixAt(globalIdx: number, archetypeIdx: number, x: number, y: number, z: number, yawRad: number) {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, yawRad, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      const kind = archetypes[globalIdx];
+      if (kind === 'sedan') sedanMesh.setMatrixAt(archetypeIdx, dummy.matrix);
+      else if (kind === 'auto') autoMesh.setMatrixAt(archetypeIdx, dummy.matrix);
+      else busMesh.setMatrixAt(archetypeIdx, dummy.matrix);
+    },
+    commit() {
+      sedanMesh.instanceMatrix.needsUpdate = true;
+      autoMesh.instanceMatrix.needsUpdate = true;
+      busMesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() {
+      sedanGeo.dispose();
+      autoGeo.dispose();
+      busGeo.dispose();
+      mat.dispose();
+      parent.remove(sedanMesh, autoMesh, busMesh);
+    },
+  };
+}
+
+/**
+ * Helper to fetch local index array matching a created fleet (exported for tests & gisTraffic).
+ */
+export function assignCityTrafficSlots(totalVehicles: number, isArterialFn: (idx: number) => boolean): {
+  archetypes: CityTrafficArchetype[];
+  localIndices: number[];
+} {
+  const archetypes: CityTrafficArchetype[] = [];
+  const localIndices: number[] = [];
+  let s = 0, a = 0, b = 0;
+  for (let i = 0; i < totalVehicles; i++) {
+    const isArt = isArterialFn(i);
+    if (isArt && i % 4 === 0) { archetypes.push('auto'); localIndices.push(a++); }
+    else if (i % 13 === 0) { archetypes.push('bus'); localIndices.push(b++); }
+    else { archetypes.push('sedan'); localIndices.push(s++); }
+  }
+  return { archetypes, localIndices };
+}

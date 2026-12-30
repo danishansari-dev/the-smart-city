@@ -86,9 +86,9 @@ export function resolveHumanClip(params: {
   if (params.seated) return 'Sit';
   if (!params.onGround) return 'Jump';
   if (params.waving) return 'Wave';
-  if (params.speedMs >= 7.8) return 'Sprint';
-  if (params.speedMs >= 4.8) return 'Jog';
-  if (params.speedMs >= 0.20) return 'Walk';
+  if (params.speedMs >= 4.4) return 'Sprint';
+  if (params.speedMs >= 2.5) return 'Jog';
+  if (params.speedMs >= 0.18) return 'Walk';
   return 'Idle';
 }
 

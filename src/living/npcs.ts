@@ -529,6 +529,7 @@ export async function initRocketboxHumans(): Promise<void> {
 
   const pickByIdx = (idx: number) => lib.avatars[Math.abs(idx) % lib.avatars.length];
   const clipsFor = (gender: 'male' | 'female') => (gender === 'male' ? lib.maleClips : lib.femaleClips);
+  const speedsFor = (gender: 'male' | 'female') => (gender === 'male' ? lib.maleNativeSpeeds : lib.femaleNativeSpeeds);
 
   // Player avatar -> Male_Adult_01 (or first loaded avatar)
   const pEntry = lib.avatars.find((a) => a.spec.id === 'Male_Adult_01') ?? lib.avatars[0];
@@ -537,7 +538,7 @@ export async function initRocketboxHumans(): Promise<void> {
     pEntry.spec.gender,
     clipsFor(pEntry.spec.gender),
     'idle_breathe',
-    { castShadow: true },
+    { castShadow: true, nativeSpeeds: speedsFor(pEntry.spec.gender) },
   );
   player.root.add(pRb.root);
   player.body.visible = false;
@@ -560,7 +561,7 @@ export async function initRocketboxHumans(): Promise<void> {
       entry.spec.gender,
       clipsFor(entry.spec.gender),
       'walk',
-      { phaseSeed: i + 3 },
+      { phaseSeed: i + 3, nativeSpeeds: speedsFor(entry.spec.gender) },
     );
     hideFallback(n.g);
     if (n.rig) n.rig.root.visible = false;
@@ -568,7 +569,7 @@ export async function initRocketboxHumans(): Promise<void> {
     n.rbRig = rb;
   }
 
-  // Seated cafe diners playing real motion-captured sit_table_idle / phone_talk clips
+  // Seated cafe diners playing real motion-captured sit_table_idle / sit_chair_idle clips
   for (let i = 0; i < diners.length; i++) {
     const d = diners[i];
     const entry = pickByIdx(i + 2);
@@ -578,7 +579,7 @@ export async function initRocketboxHumans(): Promise<void> {
       entry.spec.gender,
       clipsFor(entry.spec.gender),
       init.clip,
-      { phaseSeed: i + 17 },
+      { phaseSeed: i + 17, nativeSpeeds: speedsFor(entry.spec.gender) },
     );
     hideFallback(d.g);
     if (d.rig) d.rig.root.visible = false;
