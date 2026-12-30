@@ -41,38 +41,66 @@ function coloredBox(
 }
 
 /**
- * Builds 3 compact, low-poly vertex-colored Gurugram vehicle prototypes (front = +Z):
- *   - Sedan/SUV (~4.3 m): body uses pure white so instanceColor tints each car uniquely!
- *   - CNG Auto-Rickshaw (~2.7 m): classic green lower + yellow roof/canopy
- *   - AC City Bus (~10.2 m): crisp ivory body + teal lower skirt + tinted panoramic windows
+ * Builds 3 detailed, low-poly vertex-colored Gurugram vehicle prototypes (front = +Z):
+ *   - Sedan/SUV (~4.3 m): sculpted hood/trunk, sloped cabin glass, bumpers, alloy wheel hubs,
+ *     headlight & taillight bars (body uses pure white so instanceColor tints Vice City glossy hues!)
+ *   - CNG Auto-Rickshaw (~2.7 m): classic green body, sloped windshield, rounded yellow canopy, headlamp
+ *   - AC City Bus (~10.2 m): ivory upper + teal skirt, tinted panoramic windows, roof AC pods & LED bar
+ * Kept strictly in 3 InstancedMesh draw calls across ALL 320 city-wide vehicles!
  */
 export function buildCityVehicleGeometry(kind: CityTrafficArchetype): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   if (kind === 'sedan') {
-    parts.push(coloredBox(1.82, 0.56, 4.30, 0, 0.60, 0, 0xffffff));      // Body (tinted per instance)
-    parts.push(coloredBox(1.58, 0.50, 2.15, 0, 1.12, -0.18, 0x263240));  // Tinted cabin glass
-    parts.push(coloredBox(1.50, 0.08, 1.85, 0, 1.38, -0.18, 0xffffff));  // Roof
-    // 4 dark wheels
+    // Sculpted lower body + tapered hood & trunk deck (tinted per instance)
+    parts.push(coloredBox(1.86, 0.44, 4.32, 0, 0.46, 0, 0xffffff));
+    parts.push(coloredBox(1.80, 0.24, 1.38, 0, 0.72, 1.38, 0xffffff));    // Sculpted hood
+    parts.push(coloredBox(1.78, 0.22, 0.88, 0, 0.70, -1.62, 0xffffff));   // Rear deck / trunk
+    // Sloped dark reflective greenhouse cabin + pillars
+    parts.push(coloredBox(1.56, 0.48, 2.10, 0, 1.06, -0.22, 0x1e2c3d));
+    parts.push(coloredBox(1.48, 0.08, 1.72, 0, 1.34, -0.24, 0xffffff));   // Roof panel
+    // Front/rear dark bumpers, grille, headlights & taillights
+    parts.push(coloredBox(1.88, 0.16, 0.18, 0, 0.30, 2.18, 0x1e293b));
+    parts.push(coloredBox(1.88, 0.16, 0.18, 0, 0.30, -2.18, 0x1e293b));
+    for (const lx of [-0.62, 0.62]) {
+      parts.push(coloredBox(0.36, 0.12, 0.08, lx, 0.62, 2.16, 0xfff3c4)); // Headlights
+      parts.push(coloredBox(0.38, 0.12, 0.08, lx, 0.64, -2.16, 0xff2a1e)); // Taillights
+    }
+    // 4 tires + bright metallic alloy rims
     for (const wx of [-0.88, 0.88]) {
       for (const wz of [-1.32, 1.32]) {
-        parts.push(coloredBox(0.24, 0.58, 0.58, wx, 0.29, wz, 0x16191f));
+        parts.push(coloredBox(0.24, 0.60, 0.60, wx, 0.30, wz, 0x14171d));
+        parts.push(coloredBox(0.27, 0.32, 0.32, wx, 0.30, wz, 0x94a3b8));
       }
     }
   } else if (kind === 'auto') {
-    parts.push(coloredBox(1.26, 0.58, 2.48, 0, 0.54, 0, 0x148244));      // Classic green body
-    parts.push(coloredBox(1.22, 0.72, 2.18, 0, 1.18, -0.12, 0x1b2430));  // Open dark cab
-    parts.push(coloredBox(1.30, 0.26, 2.28, 0, 1.62, -0.10, 0xf2c21a));  // Yellow canopy roof
-    parts.push(coloredBox(0.20, 0.44, 0.44, 0, 0.22, 1.04, 0x16191f));   // Front wheel
-    parts.push(coloredBox(0.20, 0.44, 0.44, -0.60, 0.22, -0.86, 0x16191f));
-    parts.push(coloredBox(0.20, 0.44, 0.44,  0.60, 0.22, -0.86, 0x16191f));
+    parts.push(coloredBox(1.26, 0.54, 2.48, 0, 0.52, 0, 0x148244));       // Classic green body tub
+    parts.push(coloredBox(1.18, 0.44, 0.72, 0, 0.82, 0.90, 0x148244));    // Rounded nose cowl
+    parts.push(coloredBox(1.20, 0.66, 2.02, 0, 1.18, -0.14, 0x1b2430));   // Open passenger cab
+    parts.push(coloredBox(1.12, 0.52, 0.08, 0, 1.30, 0.84, 0x38bdf8));    // Front tinted windshield
+    parts.push(coloredBox(1.30, 0.24, 2.26, 0, 1.62, -0.10, 0xf4c41c));   // Yellow curved canopy
+    parts.push(coloredBox(0.22, 0.14, 0.10, 0, 0.68, 1.28, 0xfff3c4));    // Signature center headlamp
+    for (const lx of [-0.44, 0.44]) {
+      parts.push(coloredBox(0.18, 0.12, 0.08, lx, 0.58, -1.25, 0xff2a1e)); // Twin taillights
+    }
+    parts.push(coloredBox(0.20, 0.46, 0.46, 0, 0.23, 1.04, 0x14171d));
+    parts.push(coloredBox(0.20, 0.46, 0.46, -0.60, 0.23, -0.86, 0x14171d));
+    parts.push(coloredBox(0.20, 0.46, 0.46,  0.60, 0.23, -0.86, 0x14171d));
   } else {
-    parts.push(coloredBox(2.46, 1.15, 10.2, 0, 0.92, 0, 0x0f766e));      // Teal lower band
-    parts.push(coloredBox(2.42, 1.05, 10.0, 0, 2.02, 0, 0x1d2b3b));      // Window strip
-    parts.push(coloredBox(2.44, 0.42, 10.1, 0, 2.75, 0, 0xeef2f6));      // Ivory roof
-    parts.push(coloredBox(2.38, 0.30, 0.20, 0, 2.45, 5.05, 0xf59e0b));   // Route LED bar
+    parts.push(coloredBox(2.48, 1.12, 10.2, 0, 0.88, 0, 0x0f766e));       // Teal lower band
+    parts.push(coloredBox(2.44, 0.98, 10.0, 0, 1.98, 0, 0x1d2b3b));       // Panoramic window strip
+    parts.push(coloredBox(2.46, 0.38, 10.1, 0, 2.68, 0, 0xf1f5f9));       // Ivory roof
+    for (const az of [-2.3, 2.2]) {
+      parts.push(coloredBox(1.55, 0.26, 1.75, 0, 2.98, az, 0xe2e8f0));    // Twin roof AC pods
+    }
+    parts.push(coloredBox(2.12, 0.28, 0.16, 0, 2.42, 5.06, 0xf59e0b));    // Amber LED route bar
+    for (const lx of [-0.90, 0.90]) {
+      parts.push(coloredBox(0.36, 0.20, 0.10, lx, 0.72, 5.12, 0xfff3c4));
+      parts.push(coloredBox(0.34, 0.26, 0.10, lx, 0.86, -5.12, 0xff2a1e));
+    }
     for (const wx of [-1.22, 1.22]) {
       for (const wz of [-3.3, 3.2]) {
-        parts.push(coloredBox(0.32, 0.86, 0.86, wx, 0.43, wz, 0x16191f));
+        parts.push(coloredBox(0.32, 0.86, 0.86, wx, 0.43, wz, 0x14171d));
+        parts.push(coloredBox(0.35, 0.44, 0.44, wx, 0.43, wz, 0x94a3b8));
       }
     }
   }
@@ -154,26 +182,47 @@ export function buildCitySedanEntry(paintHex: number): {
     toneMapped: false,
   });
 
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 4.30), paintMat);
-  lower.position.set(0, 0.60, 0);
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.44, 4.32), paintMat);
+  lower.position.set(0, 0.46, 0);
   lower.castShadow = true;
   body.add(lower);
 
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.50, 2.15), glassMat);
-  cabin.position.set(0, 1.12, -0.18);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.24, 1.38), paintMat);
+  hood.position.set(0, 0.72, 1.38);
+  hood.castShadow = true;
+  body.add(hood);
+
+  const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.22, 0.88), paintMat);
+  trunk.position.set(0, 0.70, -1.62);
+  trunk.castShadow = true;
+  body.add(trunk);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.48, 2.10), glassMat);
+  cabin.position.set(0, 1.06, -0.22);
   cabin.castShadow = true;
   body.add(cabin);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.08, 1.85), paintMat);
-  roof.position.set(0, 1.38, -0.18);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 1.72), paintMat);
+  roof.position.set(0, 1.34, -0.24);
   body.add(roof);
 
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.85 });
+  for (const bz of [-2.18, 2.18]) {
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.16, 0.18), tireMat);
+    bumper.position.set(0, 0.30, bz);
+    body.add(bumper);
+  }
   for (const wx of [-0.88, 0.88]) {
     for (const wz of [-1.32, 1.32]) {
-      const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.58), tireMat);
-      wheel.position.set(wx, 0.29, wz);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.24, 14), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.30, wz);
       wheel.castShadow = true;
       body.add(wheel);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 10), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(wx, 0.30, wz);
+      body.add(rim);
     }
   }
 
