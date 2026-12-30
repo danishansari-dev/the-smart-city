@@ -52,12 +52,17 @@ export interface GtaJumpPose {
 }
 
 /**
- * Computes a dramatic, anatomically grounded 3-phase GTA / Vice City jump pose
+ * Computes a dramatic, anatomically grounded 3-phase GTA / Vice City forward jump pose
  * from vertical velocity (`velY`), blend weight (`blend` 0..1), and horizontal speed.
- *   - Rise (velY > 1.5): explosive launch tuck — both knees lift UP together, arms swing UP & out
- *   - Apex (|velY| <= 1.5): iconic hang-time tuck — heels tucked, wide balanced arms, forward torso lean
- *   - Fall (velY < -1.5): legs extend slightly forward/down to absorb touchdown cleanly
+ *   - Rise (velY > 1.5): explosive launch leap — knees drive FORWARD & UP, shins tucked back,
+ *     arms pump forward/up for balance, slight forward torso lean
+ *   - Apex (|velY| <= 1.5): iconic hang-time forward tuck — legs lifted clearly in front of hips
+ *   - Fall (velY < -1.5): legs extend forward & down to absorb landing cleanly
  * Applied via root-space quaternion conjugation so every Rocketbox male/female rig matches 1:1.
+ * Sign convention in root space (facing -Z, +Y up, +X right) by right-hand rule:
+ *   - For hanging limbs (0, -1, 0): +X rotates FORWARD (-Z), -X rotates BACKWARD (+Z).
+ *   - For upright spine (0, +1, 0): -X leans FORWARD (-Z).
+ *   - For hanging left arm: +Z flares OUTWARD (-X); right arm: -Z flares OUTWARD (+X).
  */
 export function computeGtaJumpPose(
   velY: number,
@@ -68,26 +73,28 @@ export function computeGtaJumpPose(
   // Smooth phase parameter: +1 rising, 0 apex, -1 falling
   const phase = THREE.MathUtils.clamp(velY / 5.8, -1, 1);
   const runBias = THREE.MathUtils.clamp(horizSpeedMs / 7.2, 0, 1);
-  const split = 0.20 * runBias * Math.max(0, 0.45 + phase * 0.55);
+  // Slight natural athletic stagger (lead leg higher forward like GTA V sprint-jump)
+  const split = 0.24 * runBias * Math.max(0, 0.45 + phase * 0.55);
 
-  // Readable knees-up tuck on takeoff/apex, softer extension preparing to land
-  const tuckK = phase >= 0 ? (0.94 + 0.08 * phase) : (0.94 + phase * 0.44);
-  const thighBase = 1.06 * tuckK;
-  const calfBase = -1.48 * tuckK;
+  // Legs rise FORWARD & UP during takeoff/apex, reach forward/down to land
+  const tuckK = phase >= 0 ? (0.95 + 0.08 * phase) : (0.92 + phase * 0.40);
+  const thighBase = 0.96 * tuckK;
+  // Bend calves backward (negative around +X) relative to raised thigh so knees lead forward!
+  const calfBase = -1.18 * tuckK;
 
   return {
-    // Slight natural stagger so jump reads athletic (never stiff T-pose!)
-    thighFlexL: (thighBase + 0.08 + split) * b,
-    thighFlexR: (thighBase - 0.12 - split * 0.6) * b,
-    calfBendL: (calfBase - 0.08 - split * 0.25) * b,
-    calfBendR: (calfBase + 0.16 + split * 0.20) * b,
-    spineLean: (0.28 + 0.12 * runBias) * b,
-    // Low natural flare (~20-30 deg out from torso) instead of wide horizontal T-pose!
-    armRaiseY: (0.30 + (phase < 0 ? Math.abs(phase) * 0.14 : phase * 0.10)) * b,
-    // Strong forward arm swing + bent elbows raises forearms naturally like GTA / Vice City
-    armFwdZ: -(0.62 + 0.20 * Math.max(0, phase)) * b,
-    elbowBend: -1.16 * b,
-    pelvisLiftY: 0.12 * tuckK * b,
+    thighFlexL: (thighBase + 0.14 + split) * b,
+    thighFlexR: (thighBase - 0.10 - split * 0.55) * b,
+    calfBendL: (calfBase - 0.08 - split * 0.20) * b,
+    calfBendR: (calfBase + 0.12 + split * 0.15) * b,
+    spineLean: (0.24 + 0.12 * runBias) * b,
+    // Subtle outward flare (~14-24 deg away from hips) — never stiff T-pose or crossing chest!
+    armRaiseY: (0.24 + (phase < 0 ? Math.abs(phase) * 0.12 : phase * 0.10)) * b,
+    // Positive forward swing (+X rotates hanging arms toward -Z forward!)
+    armFwdZ: (0.58 + 0.24 * Math.max(0, phase)) * b,
+    // Positive elbow bend (+X bends forearms forward & upward toward chest/horizon!)
+    elbowBend: (1.05 + 0.16 * Math.max(0, phase)) * b,
+    pelvisLiftY: 0.10 * tuckK * b,
   };
 }
 
@@ -453,31 +460,33 @@ export function createRocketboxInstance(
           cloned.position.y = jp.pelvisLiftY;
           root.updateMatrixWorld(true);
           // Right-hand rule in root space (facing -Z, +Y up, +X right):
-          //   -X tilts hanging legs/arms FORWARD & UP (-Z, +Y)
-          //   +X tilts calves BACKWARD (+Z) & bends spine forward (head tilts -Z)
-          //   -Z swings Left arm (-X side) OUTWARD & UP; +Z swings Right arm (+X side) OUTWARD & UP
+          //   Rx(+theta)(0,-1,0) = (0, -cos, -sin) => +X swings hanging thighs/arms/forearms FORWARD (-Z) & UP!
+          //   Rx(-theta)(0,-1,0) = (0, -cos, +sin) => -X bends calves BACKWARD (+Z) under raised knees!
+          //   Rx(-theta)(0,+1,0) = (0, +cos, -sin) => -X leans upright spine FORWARD (-Z)!
+          //   Rz(+theta)(0,-1,0) = (-sin, -cos, 0) => +Z flares Left arm OUTWARD (-X)!
+          //   Rz(-theta)(0,-1,0) = (+sin, -cos, 0) => -Z flares Right arm OUTWARD (+X)!
           if (limbBones.spine) {
             rotateBoneInRootSpace(limbBones.spine, root, _LOCAL_X, -jp.spineLean);
           }
           if (limbBones.lThigh) {
-            rotateBoneInRootSpace(limbBones.lThigh, root, _LOCAL_X, -jp.thighFlexL);
+            rotateBoneInRootSpace(limbBones.lThigh, root, _LOCAL_X, jp.thighFlexL);
           }
           if (limbBones.rThigh) {
-            rotateBoneInRootSpace(limbBones.rThigh, root, _LOCAL_X, -jp.thighFlexR);
+            rotateBoneInRootSpace(limbBones.rThigh, root, _LOCAL_X, jp.thighFlexR);
           }
           if (limbBones.lCalf) {
-            // calfBend is negative -> negate to rotate around +X (tucks heels BACK toward hips!)
-            rotateBoneInRootSpace(limbBones.lCalf, root, _LOCAL_X, -jp.calfBendL);
+            // calfBend is negative -> rotates around -X so shins tuck BACK (+Z) beneath forward knees!
+            rotateBoneInRootSpace(limbBones.lCalf, root, _LOCAL_X, jp.calfBendL);
           }
           if (limbBones.rCalf) {
-            rotateBoneInRootSpace(limbBones.rCalf, root, _LOCAL_X, -jp.calfBendR);
+            rotateBoneInRootSpace(limbBones.rCalf, root, _LOCAL_X, jp.calfBendR);
           }
           if (limbBones.lUpperArm) {
-            rotateBoneInRootSpace(limbBones.lUpperArm, root, _LOCAL_Z, -jp.armRaiseY);
+            rotateBoneInRootSpace(limbBones.lUpperArm, root, _LOCAL_Z, jp.armRaiseY);
             rotateBoneInRootSpace(limbBones.lUpperArm, root, _LOCAL_X, jp.armFwdZ);
           }
           if (limbBones.rUpperArm) {
-            rotateBoneInRootSpace(limbBones.rUpperArm, root, _LOCAL_Z, jp.armRaiseY);
+            rotateBoneInRootSpace(limbBones.rUpperArm, root, _LOCAL_Z, -jp.armRaiseY);
             rotateBoneInRootSpace(limbBones.rUpperArm, root, _LOCAL_X, jp.armFwdZ);
           }
           if (limbBones.lForearm) {
