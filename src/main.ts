@@ -30,6 +30,9 @@ import { resolveCollisions } from './player/walkController';
 import {
   GTA_MOVE, computeAutoRecenterDelta, computeGtaCameraTarget, shortestAngleDelta, stepWalkVelocity,
 } from './player/cameraController';
+import {
+  PLANE_FLIGHT, computeAerialFogScale, computePlaneCameraOffset,
+} from './player/planeFlightMath';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
@@ -164,11 +167,8 @@ function animate() {
       camera.lookAt(driveCtrl.position.x + sinH * 2.4, driveCtrl.position.y + 0.9, driveCtrl.position.z + cosH * 2.4);
     }
   } else if (state.planeMode) {
-    // Git City-inspired clean-room flight mechanics:
-    // W / ArrowUp = Climb | S / ArrowDown = Dive | A/D/Left/Right = Turn | Scroll = Cruise Throttle | Shift = Boost | Alt/Q = Brake
-    const TURN_RATE = 1.9;
-    const CLIMB_RATE = 38;
-    const DEFAULT_CRUISE = 28;
+    // Calm, panoramic flight physics (see src/player/planeFlightMath.ts):
+    // W/ArrowUp = Climb | S/ArrowDown = Dive | A/D = Turn | Space = Hold Stop | Shift = Boost | Drag = Look | Scroll = Speed
     const turnInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
     const climbUp = keys['KeyW'] || keys['ArrowUp'] || keys['KeyE'] || keys['PageUp'];
     const climbDown = keys['KeyS'] || keys['ArrowDown'] || keys['PageDown'];
@@ -177,39 +177,39 @@ function animate() {
     const braking = keys['AltLeft'] || keys['AltRight'] || keys['KeyQ'];
     const holdingStop = !!keys['Space'];
 
-    // Smooth eased yaw rate driving symmetric wing bank
-    const yawTarget = holdingStop ? 0 : (turnInput * TURN_RATE);
-    state.planeYawRate += (yawTarget - state.planeYawRate) * (1 - Math.exp(-(holdingStop ? 14.0 : 7.0) * dt));
+    // Smoothly damped yaw rate driving gentle symmetric wing bank
+    const yawTarget = holdingStop ? 0 : (turnInput * PLANE_FLIGHT.turnRate);
+    state.planeYawRate += (yawTarget - state.planeYawRate) * (1 - Math.exp(-(holdingStop ? PLANE_FLIGHT.stopEase : PLANE_FLIGHT.yawEase) * dt));
     state.charYaw += state.planeYawRate * dt;
 
-    // Hold Space = instant air-brake hover stop; release Space = smoothly resumes cruise!
+    // Hold Space = smooth air-brake hover stop; release Space = smoothly resumes cruise
     const baseCruise = state.planeThrottle;
-    const targetSpeed = holdingStop ? 0 : (baseCruise * (braking ? 0.30 : (boosting ? 1.85 : 1.0)));
-    const speedEase = holdingStop ? 16.0 : (targetSpeed > state.planeSpeed ? 2.6 : 4.2);
+    const targetSpeed = holdingStop ? 0 : (baseCruise * (braking ? PLANE_FLIGHT.brakeMul : (boosting ? PLANE_FLIGHT.boostMul : 1.0)));
+    const speedEase = holdingStop ? PLANE_FLIGHT.stopEase : (targetSpeed > state.planeSpeed ? PLANE_FLIGHT.speedEaseUp : PLANE_FLIGHT.speedEaseDown);
     state.planeSpeed += (targetSpeed - state.planeSpeed) * (1 - Math.exp(-speedEase * dt));
     if ((holdingStop || (baseCruise === 0 && !boosting)) && Math.abs(state.planeSpeed) < 0.25) state.planeSpeed = 0;
 
-    // sqrt(speed)-scaled climb rate eased smoothly (zeroed instantly while holding Space)
-    const climbScale = Math.max(0.6, Math.sqrt(Math.max(1, state.planeSpeed) / DEFAULT_CRUISE));
-    const climbTarget = holdingStop ? 0 : (altInput * CLIMB_RATE * climbScale);
-    state.planeClimbRate += (climbTarget - state.planeClimbRate) * (1 - Math.exp(-(holdingStop ? 16.0 : 6.0) * dt));
-    if (holdingStop && Math.abs(state.planeClimbRate) < 0.25) state.planeClimbRate = 0;
+    // Gentle speed-scaled climb/dive rate (no sudden vertical rocketing out of city view!)
+    const climbScale = Math.max(0.55, Math.min(1.15, Math.sqrt(Math.max(1, state.planeSpeed) / PLANE_FLIGHT.defaultCruise)));
+    const climbTarget = holdingStop ? 0 : (altInput * PLANE_FLIGHT.climbRate * climbScale);
+    state.planeClimbRate += (climbTarget - state.planeClimbRate) * (1 - Math.exp(-(holdingStop ? PLANE_FLIGHT.stopEase : PLANE_FLIGHT.climbEase) * dt));
+    if (holdingStop && Math.abs(state.planeClimbRate) < 0.2) state.planeClimbRate = 0;
 
     const fx = -Math.sin(state.charYaw);
     const fz = -Math.cos(state.charYaw);
     let nextY = state.pos.y + state.planeClimbRate * dt;
-    if (nextY <= 8 || nextY >= 190) state.planeClimbRate = 0;
-    nextY = THREE.MathUtils.clamp(nextY, 8, 190);
+    if (nextY <= PLANE_FLIGHT.minAlt || nextY >= PLANE_FLIGHT.maxAlt) state.planeClimbRate = 0;
+    nextY = THREE.MathUtils.clamp(nextY, PLANE_FLIGHT.minAlt, PLANE_FLIGHT.maxAlt);
     const [px, pz] = resolveCollisions(state.pos.x + fx * state.planeSpeed * dt, state.pos.z + fz * state.planeSpeed * dt, nextY, 2.6, true);
     state.pos.x = px;
     state.pos.z = pz;
     state.pos.y = nextY;
 
-    // Smooth bank (roll) from yawRate & nose pitch from altInput in YXZ order
-    const targetBank = -(state.planeYawRate / TURN_RATE) * 0.55;
-    state.planeBank += (targetBank - state.planeBank) * (1 - Math.exp(-5.0 * dt));
-    const targetPitch = altInput * 0.70;
-    state.planePitch += (targetPitch - state.planePitch) * (1 - Math.exp(-6.0 * dt));
+    // Subtle, graceful roll & nose pitch in YXZ order
+    const targetBank = -(state.planeYawRate / PLANE_FLIGHT.turnRate) * PLANE_FLIGHT.maxBankRad;
+    state.planeBank += (targetBank - state.planeBank) * (1 - Math.exp(-PLANE_FLIGHT.bankEase * dt));
+    const targetPitch = (holdingStop ? 0 : altInput) * PLANE_FLIGHT.maxPitchRad;
+    state.planePitch += (targetPitch - state.planePitch) * (1 - Math.exp(-PLANE_FLIGHT.pitchEase * dt));
 
     plane.root.position.copy(state.pos);
     plane.root.rotation.order = 'YXZ';
@@ -217,16 +217,16 @@ function animate() {
     plane.model.rotation.order = 'YXZ';
     plane.model.rotation.set(state.planePitch, 0, state.planeBank);
 
-  // Twin jet cone pulse + wingtip beacons + vapor contrails when flying fast!
-    const speedK = THREE.MathUtils.clamp((state.planeSpeed / Math.max(8, baseCruise) - 1.1) / 0.75, 0, 1);
-    const pulse = 0.85 + Math.sin(runtime.clock.elapsedTime * 28) * 0.18 + speedK * 0.7;
+    // Twin jet cone pulse + wingtip beacons + vapor contrails when flying fast
+    const speedK = THREE.MathUtils.clamp((state.planeSpeed / Math.max(8, baseCruise) - 1.05) / 0.55, 0, 1);
+    const pulse = 0.85 + Math.sin(runtime.clock.elapsedTime * 22) * 0.14 + speedK * 0.55;
     plane.jets.forEach((j) => { j.scale.set(1, pulse, 1); });
     const blink = Math.sin(runtime.clock.elapsedTime * 6) > 0.2;
     plane.lTip.visible = blink;
     plane.rTip.visible = blink;
     livingState.contrailTimer -= dt;
-    if (!holdingStop && state.planeSpeed > 18 && livingState.contrailTimer <= 0) {
-      livingState.contrailTimer = 0.045;
+    if (!holdingStop && state.planeSpeed > 15 && livingState.contrailTimer <= 0) {
+      livingState.contrailTimer = 0.055;
       const rx = Math.cos(state.charYaw), rz = -Math.sin(state.charYaw);
       [-2.9, 2.9].forEach((ws) => {
         const tp = trailPool[livingState.contrailIdx % TRAIL_COUNT];
@@ -239,30 +239,45 @@ function animate() {
       });
     }
 
-    // Dynamic FOV kick & faint boost shake
-    const targetFov = 62 + 12 * speedK;
+    // Gentle FOV speed response (62 -> 69 deg, zero disorienting zoom)
+    const targetFov = 62 + 7 * speedK;
     if (Math.abs(targetFov - camera.fov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-4.5 * dt));
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-4.0 * dt));
       camera.updateProjectionMatrix();
     }
 
-    // Fixed-arm chase camera: smooth ONLY yaw (shortest-arc) and height lag so it never overshoots speed!
-    if (!runtime.dragging) {
-      const yawDiff = shortestAngleDelta(state.targetYaw, state.charYaw);
-      state.targetYaw += yawDiff * (1 - Math.exp(-6.0 * dt));
+    // Panoramic free-orbit chase camera angled gently downward over the ENTIRE 12 km² city!
+    // Auto-recenters gently behind the jet only after mouse idle >= 2.2 s (never fights manual drag look).
+    state.mouseIdleSec += dt;
+    if (!runtime.dragging && state.mouseIdleSec >= PLANE_FLIGHT.autoRecenterDelaySec) {
+      state.targetYaw += shortestAngleDelta(state.targetYaw, state.charYaw) * (1 - Math.exp(-2.8 * dt));
+      state.targetPitch += (PLANE_FLIGHT.defaultLookPitch - state.targetPitch) * (1 - Math.exp(-2.4 * dt));
     }
-    state.yaw += shortestAngleDelta(state.yaw, state.targetYaw) * (1 - Math.exp(-16.0 * dt));
-    if (state.planeCamY === null) state.planeCamY = state.pos.y + 4.0;
-    state.planeCamY += (state.pos.y + 4.0 - state.planeCamY) * (1 - Math.exp(-4.5 * dt));
-    const camArm = state.camDist * (1 + 0.12 * speedK);
-    const shakeX = speedK > 0.05 ? Math.sin(runtime.clock.elapsedTime * 37.1) * 0.12 * speedK : 0;
-    const shakeY = speedK > 0.05 ? Math.sin(runtime.clock.elapsedTime * 41.3 + 1.7) * 0.08 * speedK : 0;
+    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch, PLANE_FLIGHT.minLookPitch, PLANE_FLIGHT.maxLookPitch);
+    state.yaw += shortestAngleDelta(state.yaw, state.targetYaw) * (1 - Math.exp(-10.0 * dt));
+    state.pitch += (state.targetPitch - state.pitch) * (1 - Math.exp(-10.0 * dt));
+
+    const camArm = Math.max(12.0, state.camDist) * (1 + 0.08 * speedK);
+    const camOff = computePlaneCameraOffset(state.yaw, state.pitch, camArm);
+    const shakeX = speedK > 0.15 ? Math.sin(runtime.clock.elapsedTime * 31.0) * 0.025 * speedK : 0;
+    const shakeY = speedK > 0.15 ? Math.sin(runtime.clock.elapsedTime * 35.3 + 1.7) * 0.018 * speedK : 0;
+    const wantCamY = Math.max(10.0, state.pos.y + camOff.dy);
+    if (state.planeCamY === null || runtime.snapCamNextFrame) {
+      state.planeCamY = wantCamY;
+      runtime.snapCamNextFrame = false;
+    } else {
+      state.planeCamY += (wantCamY - state.planeCamY) * (1 - Math.exp(-5.0 * dt));
+    }
     camera.position.set(
-      state.pos.x + Math.sin(state.yaw) * camArm + shakeX,
-      Math.max(8.0, state.planeCamY) + shakeY,
-      state.pos.z + Math.cos(state.yaw) * camArm
+      state.pos.x + camOff.dx + shakeX,
+      state.planeCamY + shakeY,
+      state.pos.z + camOff.dz,
     );
-    camera.lookAt(state.pos.x + fx * 8, state.pos.y + 1.8, state.pos.z + fz * 8);
+    // Look straight down the camera's own viewing ray ahead of the jet so dragging left/right/down pans cleanly across the city
+    const lookX = state.pos.x - Math.sin(state.yaw) * Math.cos(state.pitch) * 24;
+    const lookY = state.pos.y + Math.sin(state.pitch) * 24;
+    const lookZ = state.pos.z - Math.cos(state.yaw) * Math.cos(state.pitch) * 24;
+    camera.lookAt(lookX, lookY, lookZ);
   } else {
     // Smooth GTA camera look damping toward mouse target angles
     state.mouseIdleSec += dt;
@@ -846,16 +861,22 @@ function animate() {
     bm.instanceMatrix.needsUpdate = true;
   }
 
-  // Dynamic near-plane protection above 40 m altitude keeps roads/parks zero-Z-fight even 2 km away!
+  // Dynamic near-plane protection & gentle aerial haze clearing above 25 m so the full 12 km² city reads clearly!
   const wantNear = (ENABLE_GIS && state.planeMode && state.pos.y > 40) ? 1.2 : 0.12;
   if (Math.abs(camera.near - wantNear) > 0.01) {
     camera.near = wantNear;
     camera.updateProjectionMatrix();
   }
+  const activeFog = scene.fog as THREE.FogExp2 | null;
+  if (activeFog) {
+    const themeBaseFog = TIME_MODES[timeOrder[runtime.timeIdx]].fogDensity;
+    const baseDensity = ENABLE_GIS ? themeBaseFog * 0.30 : themeBaseFog;
+    activeFog.density = baseDensity * computeAerialFogScale(state.planeMode, state.pos.y);
+  }
   zoneEl.textContent = cruiseCtrl.active
     ? `✨ Vibe Ride · ${cruiseCtrl.preset === 'zeppelin' ? 'Silver Zeppelin Sky Orbit' : 'NH-48 Sports Coupe Cruise'}`
     : (state.planeMode
-    ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m${keys['Space'] ? ' · Stopped' : ''}`
+    ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m · ${Math.round(state.planeSpeed * 3.6)} km/h${keys['Space'] ? ' · Hover' : ''}`
     : (state.driveMode
       ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
       : detectZone(state.pos.x, state.pos.z)));
