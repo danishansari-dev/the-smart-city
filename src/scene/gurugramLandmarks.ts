@@ -188,41 +188,55 @@ export function initGurugramLandmarks(scene: THREE.Scene): void {
     })
     .catch((err) => console.warn('[Landmarks] gateway_pylon skipped:', err));
 
-  // 3. DLF Gateway Tower ("Ship Building") — iconic emerald-teal glass sail tower & spire
+  // 3. DLF Gateway Tower ("Ship Building") + distant corridor landmark reuses (0 extra GLB downloads!)
   void loader.loadAsync('./assets/landmarks/ship_tower.glb')
     .then((gltf) => {
-      const grp = groundAt(gltf.scene, -124, -42, -0.22, 1.0);
-      const tex = makeLandmarkSignTex('DLF', 'GATEWAY TOWER · CYBER CITY', '#2dd4bf');
-      if (tex) {
-        const sMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-        const s1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
-        s1.position.set(0, 49.0, 12.8);
-        grp.add(s1);
-        const s2 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
-        s2.position.set(0, 49.0, -12.8);
-        s2.rotation.y = Math.PI;
-        grp.add(s2);
+      const shipInstances: Array<{ x: number; z: number; yaw: number; scale: number; title: string; sub: string; accent: string }> = [
+        { x: -124, z: -42, yaw: -0.22, scale: 1.0, title: 'DLF', sub: 'GATEWAY TOWER · CYBER CITY', accent: '#2dd4bf' },
+        { x: 310, z: 420, yaw: -0.52, scale: 1.12, title: 'DLF EPITOME', sub: 'CYBER CITY · PHASE 3', accent: '#38bdf8' },
+        { x: -420, z: -340, yaw: 0.35, scale: 1.06, title: 'AMBIENCE', sub: 'NH-48 · GURUGRAM GATEWAY', accent: '#f472b6' },
+      ];
+      for (const spec of shipInstances) {
+        const grp = groundAt(gltf.scene, spec.x, spec.z, spec.yaw, spec.scale);
+        const tex = makeLandmarkSignTex(spec.title, spec.sub, spec.accent);
+        if (tex) {
+          const sMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+          const s1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
+          s1.position.set(0, 49.0, 12.8);
+          grp.add(s1);
+          const s2 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
+          s2.position.set(0, 49.0, -12.8);
+          s2.rotation.y = Math.PI;
+          grp.add(s2);
+        }
       }
-      console.info('[Landmarks] Mounted DLF Gateway Ship Tower (emerald glass + spire)');
+      console.info('[Landmarks] Mounted DLF Gateway Ship Tower + 2 Gurugram corridor landmark towers');
     })
     .catch((err) => console.warn('[Landmarks] ship_tower skipped:', err));
 
-  // 4. DLF Downtown Twin-Fin Tower — bronze louvered core + warm-amber vertical LED strips
+  // 4. DLF Downtown Twin-Fin Tower + distant corridor amber LED towers (0 extra GLB downloads!)
   void loader.loadAsync('./assets/landmarks/downtown_tower.glb')
     .then((gltf) => {
-      const grp = groundAt(gltf.scene, 118, -32, 0.22, 1.0);
-      const tex = makeLandmarkSignTex('DLF DOWNTOWN', 'CYBER CITY · GURUGRAM', '#fbbf24');
-      if (tex) {
-        const sMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-        const s1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
-        s1.position.set(0, 36.2, 11.95);
-        grp.add(s1);
-        const s2 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
-        s2.position.set(0, 36.2, -11.95);
-        s2.rotation.y = Math.PI;
-        grp.add(s2);
+      const downtownInstances: Array<{ x: number; z: number; yaw: number; scale: number; title: string; sub: string; accent: string }> = [
+        { x: 118, z: -32, yaw: 0.22, scale: 1.0, title: 'DLF DOWNTOWN', sub: 'CYBER CITY · GURUGRAM', accent: '#fbbf24' },
+        { x: 460, z: -260, yaw: -0.35, scale: 1.15, title: 'ONE HORIZON', sub: 'GOLF COURSE RD · GURUGRAM', accent: '#f59e0b' },
+        { x: -340, z: 380, yaw: 0.65, scale: 1.05, title: 'MG ROAD', sub: 'METRO CORRIDOR · GURUGRAM', accent: '#a78bfa' },
+      ];
+      for (const spec of downtownInstances) {
+        const grp = groundAt(gltf.scene, spec.x, spec.z, spec.yaw, spec.scale);
+        const tex = makeLandmarkSignTex(spec.title, spec.sub, spec.accent);
+        if (tex) {
+          const sMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+          const s1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
+          s1.position.set(0, 36.2, 11.95);
+          grp.add(s1);
+          const s2 = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), sMat);
+          s2.position.set(0, 36.2, -11.95);
+          s2.rotation.y = Math.PI;
+          grp.add(s2);
+        }
       }
-      console.info('[Landmarks] Mounted DLF Downtown tower (amber LED fins)');
+      console.info('[Landmarks] Mounted DLF Downtown tower + 2 corridor LED towers');
     })
     .catch((err) => console.warn('[Landmarks] downtown_tower skipped:', err));
 }
