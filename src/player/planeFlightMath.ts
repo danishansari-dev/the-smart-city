@@ -142,3 +142,25 @@ export function formatAerialLocationLabel(
 
   return `✈ ${place} · ${heading} · Alt ${Math.round(altY)}m · ${kmh} km/h${holdingStop ? ' · Hover' : ''}`;
 }
+
+/**
+ * Resolves inverted aviation/GTA plane pitch input:
+ *   - Pressing W / ArrowUp (stick forward) dives DOWN (-1)
+ *   - Pressing S / ArrowDown (stick back) climbs UP (+1)
+ * Explicit utility keys (E / PageUp = climb, PageDown = dive) keep their direct direction.
+ * @param stickFwd - True when W or ArrowUp is held
+ * @param stickBack - True when S or ArrowDown is held
+ * @param climbOverride - Optional direct climb key (E / PageUp)
+ * @param diveOverride - Optional direct dive key (PageDown)
+ * @returns Vertical input in {-1, 0, +1} where +1 climbs and -1 dives
+ */
+export function computePlaneAltInput(
+  stickFwd: boolean,
+  stickBack: boolean,
+  climbOverride = false,
+  diveOverride = false,
+): number {
+  const climb = stickBack || climbOverride;
+  const dive = stickFwd || diveOverride;
+  return (climb ? 1 : 0) - (dive ? 1 : 0);
+}

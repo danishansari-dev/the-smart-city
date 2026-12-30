@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PLANE_FLIGHT,
   computeAerialFogScale,
+  computePlaneAltInput,
   computePlaneCameraOffset,
   formatAerialLocationLabel,
   getBearingFromOrigin,
@@ -56,5 +57,14 @@ describe('PR #22 & #23 · Smooth Panoramic Plane Flight & Live Aerial Locator', 
     const far = formatAerialLocationLabel(1600, -1400, 120, 0, 0, true);
     expect(far).toContain('2.1 km NE of CyberHub · Gurugram');
     expect(far).toContain('Hover');
+  });
+
+  it('uses inverted aviation/GTA pitch controls (W/Up dives down, S/Down climbs up)', () => {
+    expect(computePlaneAltInput(true, false)).toBe(-1);
+    expect(computePlaneAltInput(false, true)).toBe(1);
+    expect(computePlaneAltInput(false, false)).toBe(0);
+    expect(computePlaneAltInput(true, true)).toBe(0);
+    expect(computePlaneAltInput(false, false, true, false)).toBe(1);
+    expect(computePlaneAltInput(false, false, false, true)).toBe(-1);
   });
 });

@@ -292,7 +292,7 @@ export function renderControlsBar() {
   if (cruiseCtrl.active) {
     controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
   } else if (state.planeMode) {
-    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Drag</kbd> Look</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Dive</span><span><kbd>S</kbd>/<kbd>↓</kbd> Climb</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Drag</kbd> Look</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
   } else if (state.driveMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake/Drift</span><span><kbd>L</kbd> Paint</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>F</kbd> Exit Car</span>';
   } else {
