@@ -3,7 +3,7 @@ import { gisState } from '../state/appState';
 import type { BuildingMetaRow } from './buildingMeta';
 
 export interface RooftopPropPlacement {
-  kind: 'tank' | 'hvac';
+  kind: 'tank' | 'hvac' | 'solar';
   x: number;
   y: number;
   z: number;
@@ -13,6 +13,7 @@ export interface RooftopPropPlacement {
 
 const MAX_TANKS = 450;
 const MAX_HVAC = 450;
+const MAX_SOLAR = 400;
 const PROP_RADIUS_M = 220;
 const REPACK_MOVE_M = 25;
 
@@ -57,14 +58,41 @@ export function computeRooftopProp(
 
 let tankMesh: THREE.InstancedMesh | null = null;
 let hvacMesh: THREE.InstancedMesh | null = null;
+let solarMesh: THREE.InstancedMesh | null = null;
 let lastCamX = Number.POSITIVE_INFINITY;
 let lastCamZ = Number.POSITIVE_INFINITY;
 let lastMetaCount = -1;
 const _dummy = new THREE.Object3D();
 const _localCam = new THREE.Vector3();
 
+/**
+ * Computes a deterministic tilted monocrystalline solar PV rack placement strictly inside
+ * a flat roof's half-extents minus a 1.5 m safety parapet margin (zero floating panels!).
+ */
+export function computeSolarRackProp(
+  tileDx: number,
+  tileDy: number,
+  row: BuildingMetaRow,
+): RooftopPropPlacement | null {
+  if (!row || (row.s !== 0 && row.s !== 1 && row.s !== 4)) return null;
+  if (row.a < 90 || row.h < 6.0 || row.half[0] < 3.5 || row.half[2] < 3.5) return null;
+  if (hashGers(row.gers, 11) < 0.38) return null;
+  const maxOx = Math.max(0, row.half[0] - 2.6);
+  const maxOz = Math.max(0, row.half[2] - 2.6);
+  const ox = (hashGers(row.gers, 12) - 0.5) * 2.0 * maxOx;
+  const oz = (hashGers(row.gers, 13) - 0.5) * 2.0 * maxOz;
+  return {
+    kind: 'solar',
+    x: tileDx + row.c[0] + ox,
+    y: row.h + 0.08,
+    z: -tileDy + row.c[2] + oz,
+    scale: 0.9 + hashGers(row.gers, 14) * 0.55,
+    yaw: 0, // South-facing India solar tilt!
+  };
+}
+
 function ensurePropMeshes(): void {
-  if (!gisState.root || (tankMesh && hvacMesh)) return;
+  if (!gisState.root || (tankMesh && hvacMesh && solarMesh)) return;
 
   // Classic Indian rooftop ribbed water tank (Sintex cylinder — +1 InstancedMesh call)
   const tankGeo = new THREE.CylinderGeometry(0.62, 0.66, 1.35, 8);
@@ -92,7 +120,21 @@ function ensurePropMeshes(): void {
   hvacMesh.count = 0;
   hvacMesh.frustumCulled = false;
 
-  gisState.root.add(tankMesh, hvacMesh);
+  // Tilted dark monocrystalline Solar PV rack (+1 InstancedMesh call, South-facing Gurugram pitch ~24°)
+  const solarGeo = new THREE.BoxGeometry(3.8, 0.12, 2.2);
+  solarGeo.rotateX(0.42);
+  solarGeo.translate(0, 0.62, 0);
+  const solarMat = new THREE.MeshStandardMaterial({
+    color: 0x162238,
+    roughness: 0.22,
+    metalness: 0.78,
+  });
+  solarMesh = new THREE.InstancedMesh(solarGeo, solarMat, MAX_SOLAR);
+  solarMesh.name = 'GIS_RooftopSolarArrays';
+  solarMesh.count = 0;
+  solarMesh.frustumCulled = false;
+
+  gisState.root.add(tankMesh, hvacMesh, solarMesh);
 }
 
 /**
@@ -102,7 +144,7 @@ function ensurePropMeshes(): void {
 export function updateRooftopProps(cameraWorldPos: THREE.Vector3): void {
   if (!gisState.root || gisState.metaByTile.size === 0) return;
   ensurePropMeshes();
-  if (!tankMesh || !hvacMesh) return;
+  if (!tankMesh || !hvacMesh || !solarMesh) return;
 
   gisState.root.worldToLocal(_localCam.copy(cameraWorldPos));
   const moved = Math.hypot(_localCam.x - lastCamX, _localCam.z - lastCamZ);
@@ -116,6 +158,7 @@ export function updateRooftopProps(cameraWorldPos: THREE.Vector3): void {
   const tmpCol = new THREE.Color();
   let tIdx = 0;
   let hIdx = 0;
+  let sIdx = 0;
 
   for (const tile of gisState.tiles as Array<{ id: string; dx: number; dy: number }>) {
     const rows = gisState.metaByTile.get(tile.id);
@@ -131,34 +174,49 @@ export function updateRooftopProps(cameraWorldPos: THREE.Vector3): void {
     }
 
     for (let i = 0; i < rows.length; i++) {
-      if (tIdx >= MAX_TANKS && hIdx >= MAX_HVAC) break;
+      if (tIdx >= MAX_TANKS && hIdx >= MAX_HVAC && sIdx >= MAX_SOLAR) break;
       const row = rows[i];
       const wx = tile.dx + row.c[0];
       const wz = -tile.dy + row.c[2];
       if (Math.hypot(wx - _localCam.x, wz - _localCam.z) > PROP_RADIUS_M) continue;
 
       const prop = computeRooftopProp(tile.dx, tile.dy, row);
-      if (!prop) continue;
-      _dummy.position.set(prop.x, prop.y, prop.z);
-      _dummy.rotation.set(0, prop.yaw, 0);
-      _dummy.scale.setScalar(prop.scale);
-      _dummy.updateMatrix();
+      if (prop) {
+        _dummy.position.set(prop.x, prop.y, prop.z);
+        _dummy.rotation.set(0, prop.yaw, 0);
+        _dummy.scale.setScalar(prop.scale);
+        _dummy.updateMatrix();
 
-      if (prop.kind === 'tank' && tIdx < MAX_TANKS) {
-        tankMesh.setMatrixAt(tIdx, _dummy.matrix);
-        tmpCol.setHex(tankPalette[Math.floor(hashGers(row.gers, 9) * tankPalette.length) % tankPalette.length]);
-        tankMesh.setColorAt(tIdx, tmpCol);
-        tIdx++;
-      } else if (prop.kind === 'hvac' && hIdx < MAX_HVAC) {
-        hvacMesh.setMatrixAt(hIdx, _dummy.matrix);
-        hIdx++;
+        if (prop.kind === 'tank' && tIdx < MAX_TANKS) {
+          tankMesh.setMatrixAt(tIdx, _dummy.matrix);
+          tmpCol.setHex(tankPalette[Math.floor(hashGers(row.gers, 9) * tankPalette.length) % tankPalette.length]);
+          tankMesh.setColorAt(tIdx, tmpCol);
+          tIdx++;
+        } else if (prop.kind === 'hvac' && hIdx < MAX_HVAC) {
+          hvacMesh.setMatrixAt(hIdx, _dummy.matrix);
+          hIdx++;
+        }
+      }
+
+      if (sIdx < MAX_SOLAR) {
+        const sp = computeSolarRackProp(tile.dx, tile.dy, row);
+        if (sp) {
+          _dummy.position.set(sp.x, sp.y, sp.z);
+          _dummy.rotation.set(0, sp.yaw, 0);
+          _dummy.scale.setScalar(sp.scale);
+          _dummy.updateMatrix();
+          solarMesh.setMatrixAt(sIdx, _dummy.matrix);
+          sIdx++;
+        }
       }
     }
   }
 
   tankMesh.count = tIdx;
   hvacMesh.count = hIdx;
+  solarMesh.count = sIdx;
   tankMesh.instanceMatrix.needsUpdate = true;
   if (tankMesh.instanceColor) tankMesh.instanceColor.needsUpdate = true;
   hvacMesh.instanceMatrix.needsUpdate = true;
+  solarMesh.instanceMatrix.needsUpdate = true;
 }

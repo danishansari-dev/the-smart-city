@@ -75,8 +75,10 @@ Our goal is to build the most **visually faithful, open-source 3D street & sky e
    - Instanced rooftop Sintex water tanks & HVAC chillers (`+2` draw calls total, `< 220 m`, repacked on `> 25 m` move).
 4. **[x] Step 4 Prep — Cloudflare R2 Streaming Checklist & Floating Origin:**
    - Added [`docs/R2_STREAMING_PREP.md`](docs/R2_STREAMING_PREP.md), `public/_headers` (no-cache HTML + immutable assets), `data/overrides.yaml` (GERS-keyed), and `src/gis/floatingOrigin.ts` — ready when owner authorizes Delhi/Noida expansion beyond 12 km².
-5. **[ ] Step 5 — Ongoing Heroes, Road Dressing, Traffic & Audio Polish:**
-   - 10–15 hand-modeled hero landmarks (hiding underlying footprints via `hero_exclusion_mask.geojson`), curved CNG auto-rickshaw GLB, richer street furniture, vehicles, and ambient sound.
+5. **[x] Step 5A & 5B — Curved CNG Auto-Rickshaw, Contact-AO, Shadow Snapping & Solar PV (`v1.8.0` / `v1.8.1`):**
+   - Original MIT curved Blender 5.3.1 CNG Auto-Rickshaw (`assets/vehicles/auto_rickshaw.glb`, `42.6 KB`, 3 wheels) wired into Drive Mode & NH-48 traffic.
+   - Base Contact-AO (`0–3.2 m`) + gravel terrace roof noise (`+0` calls), texel-snapped directional shadows (`src/scene/shadowSnap.ts`), and rooftop monocrystalline Solar PV arrays (`+1` call, `< 220 m`).
+   - Remaining ongoing community work: additional hand-modeled hero landmarks (`hero_exclusion_mask.geojson`), curved City Bus / Bike GLBs, and regional Delhi/Noida expansion after R2 setup.
 
 #### Recommended 6-Step Tile Pipeline
 1. **Ingest:** Download building footprints via Overture (`overturemaps download --bbox=76.65,28.20,77.35,28.89 -f geoparquet --type=building -o buildings.parquet`).
