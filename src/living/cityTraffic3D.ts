@@ -186,19 +186,20 @@ export function buildCityVehicleGeometry(kind: CityTrafficArchetype): THREE.Buff
   return merged;
 }
 
+// Grounded Gurugram/NH-48 paint distribution (leading with Vice Coral & Aqua hero slots!)
 const SEDAN_PALETTE = [
-  0xfb4f78, // Miami Coral
-  0x06d6d6, // Electric Aqua
-  0xfacc15, // Canary Yellow
-  0xff6b2b, // Sunset Orange
-  0x2ee6a6, // Vice Mint
-  0x2563eb, // Cobalt Blue
-  0xe11d48, // Candy Crimson
-  0x7c3aed, // Midnight Violet
-  0xec4899, // Flamingo Pink
-  0xf8fafc, // Pearl White
-  0x10b981, // Emerald Coast
-  0xeab308, // Champagne Gold
+  0xfb4f78, // Miami Coral accent
+  0x06d6d6, // Electric Aqua accent
+  0xeaecef, // Pearl White (25%+ NCR weight)
+  0xeaecef,
+  0xeaecef,
+  0xb6bdc6, // Metallic Silver
+  0xb6bdc6,
+  0x3b424b, // Gunmetal Slate
+  0x3b424b,
+  0x1b2a41, // Deep Navy
+  0x6e1e2a, // Burgundy
+  0xfacc15, // Canary Yellow accent
 ];
 
 /**
