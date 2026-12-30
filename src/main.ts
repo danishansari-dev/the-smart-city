@@ -33,7 +33,7 @@ import {
   GTA_MOVE, computeAutoRecenterDelta, computeGtaCameraTarget, shortestAngleDelta, stepWalkVelocity,
 } from './player/cameraController';
 import {
-  PLANE_FLIGHT, computeAerialFogScale, computePlaneCameraOffset, formatAerialLocationLabel,
+  PLANE_FLIGHT, computeAerialFogScale, computePlaneAltInput, computePlaneCameraOffset, formatAerialLocationLabel,
 } from './player/planeFlightMath';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
@@ -171,11 +171,14 @@ function animate() {
     }
   } else if (state.planeMode) {
     // Calm, panoramic flight physics (see src/player/planeFlightMath.ts):
-    // W/ArrowUp = Climb | S/ArrowDown = Dive | A/D = Turn | Space = Hold Stop | Shift = Boost | Drag = Look | Scroll = Speed
+    // Inverted GTA/aviation pitch: W/ArrowUp = Dive | S/ArrowDown = Climb | A/D = Turn | Space = Hold Stop | Shift = Boost
     const turnInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
-    const climbUp = keys['KeyW'] || keys['ArrowUp'] || keys['KeyE'] || keys['PageUp'];
-    const climbDown = keys['KeyS'] || keys['ArrowDown'] || keys['PageDown'];
-    const altInput = (climbUp ? 1 : 0) - (climbDown ? 1 : 0);
+    const altInput = computePlaneAltInput(
+      !!(keys['KeyW'] || keys['ArrowUp']),
+      !!(keys['KeyS'] || keys['ArrowDown']),
+      !!(keys['KeyE'] || keys['PageUp']),
+      !!keys['PageDown'],
+    );
     const boosting = keys['ShiftLeft'] || keys['ShiftRight'];
     const braking = keys['AltLeft'] || keys['AltRight'] || keys['KeyQ'];
     const holdingStop = !!keys['Space'];
