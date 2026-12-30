@@ -2,10 +2,35 @@ import * as THREE from 'three';
 import type { CarGroupEntry, ColliderBox, TableCollider } from '../state/types';
 import { loadRapier, type RapierModule } from './rapierLoader';
 import { createIndianVehicle } from '../living/vehicleKit';
+import { buildCitySedanEntry } from '../living/cityTraffic3D';
 import { instantiateVehicleModel, loadVehicleGlb } from '../living/vehicleModels';
 import { getKinematicCarY, isKinematicCarActive } from '../living/trafficMath';
 
-export type DriveVehicleKind = 'suv' | 'auto';
+export type DriveVehicleKind = 'suv' | 'auto' | 'bus' | 'bike';
+
+export type DriveVisualKind =
+  | 'suv'
+  | 'auto'
+  | 'bus'
+  | 'bike'
+  | 'sedan'
+  | 'hero_blender'
+  | 'sports_coupe'
+  | 'concept_coupe'
+  | 'auto_rickshaw';
+
+export interface DriveVisualDesc {
+  visualKind: DriveVisualKind;
+  label: string;
+  paintHex?: number;
+  /** Original Blender hero car group cloned so [F] spawns the exact visible mesh */
+  cloneSource?: THREE.Object3D;
+  /** Heading direction of cloneSource (+1 eastbound +X, -1 westbound -X) */
+  cloneDir?: number;
+  /** Bounding half-size hints for light cones & collision consistency */
+  halfLen?: number;
+  halfWid?: number;
+}
 
 export interface DriveWheelSpec {
   id: number;
@@ -69,6 +94,45 @@ export const DRIVE_SPECS: Record<DriveVehicleKind, DriveSpec> = {
       { id: 0, conn: { x:  0.00, y: -0.14, z:  1.05 }, radius: 0.24, steer: true,  drive: false, restLen: 0.28, stiffness: 28, travel: 0.18 },
       { id: 1, conn: { x: -0.58, y: -0.14, z: -0.88 }, radius: 0.24, steer: false, drive: true,  restLen: 0.28, stiffness: 28, travel: 0.18 },
       { id: 2, conn: { x:  0.58, y: -0.14, z: -0.88 }, radius: 0.24, steer: false, drive: true,  restLen: 0.28, stiffness: 28, travel: 0.18 },
+    ],
+  },
+  bus: {
+    kind: 'bus',
+    mass: 8600,
+    halfExtents: { x: 1.22, y: 1.05, z: 4.55 },
+    comOffsetY: -0.55,
+    maxSpeedMs: 20.5, // ~74 km/h
+    engineForce: 19500,
+    brakeForce: 420,
+    maxSteerLow: 0.42,
+    maxSteerHigh: 0.14,
+    sideFriction: 2.0,
+    handbrakeFriction: 0.9,
+    wheels: [
+      { id: 0, conn: { x: -1.12, y: -0.10, z:  2.95 }, radius: 0.46, steer: true,  drive: false, restLen: 0.42, stiffness: 46, travel: 0.24 },
+      { id: 1, conn: { x:  1.12, y: -0.10, z:  2.95 }, radius: 0.46, steer: true,  drive: false, restLen: 0.42, stiffness: 46, travel: 0.24 },
+      { id: 2, conn: { x: -1.12, y: -0.10, z: -3.10 }, radius: 0.46, steer: false, drive: true,  restLen: 0.42, stiffness: 46, travel: 0.24 },
+      { id: 3, conn: { x:  1.12, y: -0.10, z: -3.10 }, radius: 0.46, steer: false, drive: true,  restLen: 0.42, stiffness: 46, travel: 0.24 },
+    ],
+  },
+  bike: {
+    kind: 'bike',
+    mass: 260,
+    halfExtents: { x: 0.46, y: 0.42, z: 0.96 },
+    comOffsetY: -0.46,
+    maxSpeedMs: 32.0, // ~115 km/h
+    engineForce: 580,
+    brakeForce: 24,
+    maxSteerLow: 0.52,
+    maxSteerHigh: 0.18,
+    sideFriction: 1.95,
+    handbrakeFriction: 0.78,
+    // Low-CoM narrow 4-contact stabilizer keeps the arcade bike planted under full throttle without wheelies
+    wheels: [
+      { id: 0, conn: { x: -0.46, y: -0.14, z:  0.90 }, radius: 0.30, steer: true,  drive: false, restLen: 0.28, stiffness: 36, travel: 0.16 },
+      { id: 1, conn: { x:  0.46, y: -0.14, z:  0.90 }, radius: 0.30, steer: true,  drive: false, restLen: 0.28, stiffness: 36, travel: 0.16 },
+      { id: 2, conn: { x: -0.46, y: -0.14, z: -0.90 }, radius: 0.30, steer: false, drive: true,  restLen: 0.28, stiffness: 36, travel: 0.16 },
+      { id: 3, conn: { x:  0.46, y: -0.14, z: -0.90 }, radius: 0.30, steer: false, drive: true,  restLen: 0.28, stiffness: 36, travel: 0.16 },
     ],
   },
 };
@@ -221,6 +285,13 @@ export class DriveModeController {
   private ready = false;
   private loading = false;
   private activeKind: DriveVehicleKind = 'suv';
+  private activeVisual: DriveVisualDesc = {
+    visualKind: 'sports_coupe',
+    label: 'Blue Sports Coupe',
+    paintHex: 0x0284c7,
+    halfLen: 2.25,
+    halfWid: 0.96,
+  };
   private scene: THREE.Scene;
 
   public kmh = 0;
@@ -273,6 +344,32 @@ export class DriveModeController {
 
   public getKind(): DriveVehicleKind {
     return this.activeKind;
+  }
+
+  /**
+   * Returns the display label matching the exact vehicle the player entered (e.g. "Red Sports Coupe").
+   */
+  public getVisualLabel(): string {
+    return this.activeVisual.label;
+  }
+
+  /**
+   * Returns the active visual descriptor so parked re-entry preserves exact vehicle identity.
+   */
+  public getVisualDesc(): DriveVisualDesc {
+    return { ...this.activeVisual };
+  }
+
+  /**
+   * Returns half-length / half-width / single-lamp flags for the active driven vehicle light rig.
+   */
+  public getActiveHalfExtents(): { halfLen: number; halfWid: number; singleLamp: boolean } {
+    const spec = DRIVE_SPECS[this.activeKind];
+    return {
+      halfLen: this.activeVisual.halfLen ?? spec.halfExtents.z,
+      halfWid: this.activeVisual.halfWid ?? spec.halfExtents.x,
+      singleLamp: this.activeKind === 'auto' || this.activeKind === 'bike',
+    };
   }
 
   public async ensureInitialized(
@@ -350,10 +447,17 @@ export class DriveModeController {
     y: number,
     z: number,
     yaw = Math.PI / 2,
-    customGlbOverride?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw',
+    visual?: DriveVisualDesc,
   ): void {
     if (!this.R || !this.world) return;
     this.activeKind = kind;
+
+    const resolved: DriveVisualDesc = visual ?? {
+      visualKind: kind === 'auto' ? 'auto_rickshaw' : (kind === 'bus' ? 'bus' : (kind === 'bike' ? 'bike' : 'sports_coupe')),
+      label: kind === 'auto' ? 'Auto-Rickshaw' : (kind === 'bus' ? 'City Bus' : (kind === 'bike' ? 'Bike' : 'Blue Sports Coupe')),
+      paintHex: kind === 'auto' ? 0x0b7a3b : (kind === 'bus' ? 0x0f766e : 0x0284c7),
+    };
+    this.activeVisual = { ...resolved };
 
     if (this.rig) {
       try { this.world.removeRigidBody(this.rig.chassis); } catch { /* noop */ }
@@ -365,54 +469,136 @@ export class DriveModeController {
     this.steerPivots = [];
 
     this.rig = createHeadlessDriveRig(this.R, this.world, kind, x, y, z, yaw);
-
-    // Build matching procedural MIT vehicle (+X local -> rotate -90 deg Y so local forward aligns to +Z!)
-    const entry = createIndianVehicle(kind, 0, 0, 1, kind === 'suv' ? 0x0284c7 : 0x0b7a3b);
-    entry.group.position.set(0, -0.52, 0);
-    entry.group.rotation.y = -Math.PI / 2;
-    this.visualRoot.add(entry.group);
-    this.visualEntry = entry;
-
-    // Wrap each wheel in a dedicated steer/suspension pivot Object3D so front wheels visibly steer
-    // & compress springs without gimbal-fighting the upright rolling axle spin!
     const spec = DRIVE_SPECS[kind];
-    this.steerPivots = [];
-    entry.wheelMeshes.forEach((wm, wi) => {
-      const parent = wm.mesh.parent;
-      if (!parent) return;
-      const pivot = new THREE.Group();
-      pivot.position.copy(wm.mesh.position);
-      wm.mesh.position.set(0, 0, 0);
-      parent.add(pivot);
-      pivot.add(wm.mesh);
-      const isFront = pivot.position.x > 0.2;
-      const restLen = spec.wheels.find((sw) => (sw.conn.z > 0) === isFront)?.restLen ?? 0.34;
-      this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
-    });
 
-    // Upgrade player SUV with debadged CC-BY 4.0 sports/concept coupe & Auto with MIT Blender CNG auto-rickshaw GLB
-    const wantGlb = customGlbOverride ?? (kind === 'auto' ? 'auto_rickshaw' : 'sports_coupe');
-    if (wantGlb) {
-      const targetRoot = this.visualRoot;
-      const fallbackGroup = entry.group;
-      void loadVehicleGlb(wantGlb).then((tpl) => {
-        if (!tpl || this.visualRoot !== targetRoot) return;
-        const prep = instantiateVehicleModel(
-          wantGlb,
-          tpl,
-          wantGlb === 'concept_coupe' ? 0x1e3a8a : wantGlb === 'auto_rickshaw' ? undefined : 0x0284c7,
-        );
-        prep.root.position.set(0, -0.52, 0);
-        fallbackGroup.visible = false;
-        targetRoot.add(prep.root);
-        // Attach custom GLB headlight/taillight meshes for brake bloom
-        this.visualEntry = {
-          ...entry,
-          headMeshes: prep.headMeshes,
-          tailMeshes: prep.tailMeshes,
-          wheelMeshes: [],
-        };
+    const attachWheelPivots = (wheelMeshes: Array<{ mesh: THREE.Mesh; radius: number }>) => {
+      this.steerPivots = [];
+      wheelMeshes.forEach((wm) => {
+        const parent = wm.mesh.parent;
+        if (!parent) return;
+        const pivot = new THREE.Group();
+        pivot.position.copy(wm.mesh.position);
+        wm.mesh.position.set(0, 0, 0);
+        parent.add(pivot);
+        pivot.add(wm.mesh);
+        const isFront = pivot.position.x > 0.2;
+        const restLen = spec.wheels.find((sw) => (sw.conn.z > 0) === isFront)?.restLen ?? 0.34;
+        this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
       });
+    };
+
+    if (resolved.visualKind === 'hero_blender' && resolved.cloneSource) {
+      // Clone the exact approached Blender hero car so body shape, paint, and trim stay 1:1
+      const cloneWrap = new THREE.Group();
+      const clone = resolved.cloneSource.clone(true);
+      clone.visible = true;
+      clone.position.set(0, 0, 0);
+      clone.rotation.set(0, 0, 0);
+      clone.updateMatrixWorld(true);
+      // Blender hero cars face +X when dir > 0 and -X when dir < 0; align nose to +Z
+      clone.rotation.y = (resolved.cloneDir ?? 1) > 0 ? -Math.PI / 2 : Math.PI / 2;
+      clone.updateMatrixWorld(true);
+      const localBox = new THREE.Box3().setFromObject(clone);
+      const center = localBox.getCenter(new THREE.Vector3());
+      clone.position.set(-center.x, -0.52 - localBox.min.y, -center.z);
+      cloneWrap.add(clone);
+      this.visualRoot.add(cloneWrap);
+
+      const headMeshes: THREE.Mesh[] = [];
+      const tailMeshes: THREE.Mesh[] = [];
+      clone.traverse((raw) => {
+        const m = raw as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        if (m.name.includes('_HL_') && m.material) {
+          m.material = (m.material as THREE.Material).clone();
+          headMeshes.push(m);
+        } else if (m.name.includes('_TL_') && m.material) {
+          m.material = (m.material as THREE.Material).clone();
+          tailMeshes.push(m);
+        }
+      });
+      this.visualEntry = {
+        group: cloneWrap,
+        dir: 1,
+        baseSpeed: spec.maxSpeedMs,
+        speed: 0,
+        laneZ: z,
+        homeX: x,
+        halfLen: resolved.halfLen ?? spec.halfExtents.z,
+        halfWid: resolved.halfWid ?? spec.halfExtents.x,
+        headMeshes,
+        tailMeshes,
+        wheelMeshes: [],
+        blockedTimer: 0,
+        hornCooldown: 0,
+        blockedByPlayer: false,
+        vehicleKind: 'hero_blender',
+        paintHex: resolved.paintHex,
+      };
+    } else if (resolved.visualKind === 'sedan') {
+      // Match the exact 320-car city traffic sedan geometry and instance palette paint hex
+      const sed = buildCitySedanEntry(resolved.paintHex ?? 0xe2e8f0);
+      sed.group.position.set(0, -0.52, 0);
+      sed.group.rotation.y = -Math.PI / 2;
+      this.visualRoot.add(sed.group);
+      this.visualEntry = {
+        group: sed.group,
+        dir: 1,
+        baseSpeed: spec.maxSpeedMs,
+        speed: 0,
+        laneZ: z,
+        homeX: x,
+        halfLen: 2.15,
+        halfWid: 0.91,
+        headMeshes: sed.headMeshes,
+        tailMeshes: sed.tailMeshes,
+        wheelMeshes: [],
+        blockedTimer: 0,
+        hornCooldown: 0,
+        blockedByPlayer: false,
+        paintHex: resolved.paintHex,
+      };
+    } else {
+      // Build exact matching procedural vehicle first (also instant fallback while any GLB loads)
+      const procKind = resolved.visualKind === 'bus' || resolved.visualKind === 'bike' || resolved.visualKind === 'auto'
+        ? resolved.visualKind
+        : (kind === 'auto' ? 'auto' : 'suv');
+      const fallbackPaint = resolved.paintHex ?? (procKind === 'auto' ? 0x0b7a3b : (procKind === 'bus' ? 0x0f766e : 0x0284c7));
+      const entry = createIndianVehicle(procKind, 0, 0, 1, fallbackPaint);
+      entry.group.position.set(0, -0.52, 0);
+      entry.group.rotation.y = -Math.PI / 2;
+      this.visualRoot.add(entry.group);
+      this.visualEntry = entry;
+      attachWheelPivots(entry.wheelMeshes);
+
+      // Only swap in a GLB when the approached vehicle IS that exact GLB model (never overwrite a different car!)
+      const wantGlb =
+        resolved.visualKind === 'sports_coupe' ||
+        resolved.visualKind === 'concept_coupe' ||
+        resolved.visualKind === 'auto_rickshaw'
+          ? resolved.visualKind
+          : null;
+      if (wantGlb) {
+        const targetRoot = this.visualRoot;
+        const fallbackGroup = entry.group;
+        const requestedPaint = wantGlb === 'auto_rickshaw' ? undefined : resolved.paintHex;
+        void loadVehicleGlb(wantGlb).then((tpl) => {
+          if (!tpl || this.visualRoot !== targetRoot || this.activeVisual.visualKind !== wantGlb) return;
+          const prep = instantiateVehicleModel(wantGlb, tpl, requestedPaint);
+          prep.root.position.set(0, -0.52, 0);
+          fallbackGroup.visible = false;
+          targetRoot.add(prep.root);
+          // Attach custom GLB headlight/taillight meshes for brake bloom
+          this.visualEntry = {
+            ...entry,
+            headMeshes: prep.headMeshes,
+            tailMeshes: prep.tailMeshes,
+            wheelMeshes: [],
+          };
+        });
+      }
     }
 
     // Legacy flat quad disabled (superseded by 4-layer GTA volumetric Fresnel rig + SpotLight)
@@ -467,7 +653,8 @@ export class DriveModeController {
   }
 
   public toggleVehicleKind(): DriveVehicleKind {
-    const next: DriveVehicleKind = this.activeKind === 'suv' ? 'auto' : 'suv';
+    const order: DriveVehicleKind[] = ['suv', 'auto', 'bus', 'bike'];
+    const next = order[(order.indexOf(this.activeKind) + 1) % order.length];
     this.spawnVehicle(next, this.position.x, Math.max(1.15, this.position.y + 0.4), this.position.z, this.headingYaw);
     return next;
   }
@@ -552,8 +739,8 @@ export class DriveModeController {
         this.skidTimer = 0;
         const rx = Math.cos(this.headingYaw);
         const rz = -Math.sin(this.headingYaw);
-        const backOff = this.activeKind === 'auto' ? -0.85 : -1.32;
-        const trackHalf = this.activeKind === 'auto' ? 0.56 : 0.86;
+        const backOff = this.activeKind === 'auto' ? -0.85 : (this.activeKind === 'bus' ? -3.05 : (this.activeKind === 'bike' ? -0.68 : -1.32));
+        const trackHalf = this.activeKind === 'auto' ? 0.56 : (this.activeKind === 'bus' ? 1.12 : (this.activeKind === 'bike' ? 0.14 : 0.86));
         for (const side of [-1, 1]) {
           this.skidDummy.position.set(
             t.x + Math.sin(this.headingYaw) * backOff + rx * side * trackHalf,
