@@ -14,6 +14,7 @@ import {
   computeEnterableDistance,
   describePaintColor,
   getKinematicCarY,
+  isBlockedByCyberHubWall,
   isKinematicCarActive,
   resolveEnterableRadius,
   shouldCityCarBrake,
@@ -24,6 +25,7 @@ export {
   computeEnterableDistance,
   describePaintColor,
   getKinematicCarY,
+  isBlockedByCyberHubWall,
   isKinematicCarActive,
   resolveEnterableRadius,
   shouldCityCarBrake,
@@ -97,20 +99,22 @@ export function findNearestEnterableVehicle(
   let bestDist = maxDist;
 
   if (parked) {
-    const halfLen = parked.visual.halfLen ?? (parked.driveKind === 'bus' ? 4.9 : parked.driveKind === 'auto' ? 1.32 : parked.driveKind === 'bike' ? 1.0 : 2.15);
-    const d = computeEnterableDistance(playerX, playerZ, parked.worldX, parked.worldZ, halfLen);
-    if (d < bestDist) {
-      bestDist = d;
-      best = {
-        source: 'parked',
-        label: parked.label,
-        driveKind: parked.driveKind,
-        visual: parked.visual,
-        worldX: parked.worldX,
-        worldZ: parked.worldZ,
-        yaw: parked.yaw,
-        distance: d,
-      };
+    if (!isBlockedByCyberHubWall(playerX, playerZ, parked.worldX, parked.worldZ)) {
+      const halfLen = parked.visual.halfLen ?? (parked.driveKind === 'bus' ? 4.9 : parked.driveKind === 'auto' ? 1.32 : parked.driveKind === 'bike' ? 1.0 : 2.15);
+      const d = computeEnterableDistance(playerX, playerZ, parked.worldX, parked.worldZ, halfLen);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          source: 'parked',
+          label: parked.label,
+          driveKind: parked.driveKind,
+          visual: parked.visual,
+          worldX: parked.worldX,
+          worldZ: parked.worldZ,
+          yaw: parked.yaw,
+          distance: d,
+        };
+      }
     }
   }
 
@@ -118,6 +122,7 @@ export function findNearestEnterableVehicle(
     if (!c.group.visible) continue;
     const cx = c.homeX + c.group.position.x;
     const cz = c.laneZ;
+    if (isBlockedByCyberHubWall(playerX, playerZ, cx, cz)) continue;
     const d = computeEnterableDistance(playerX, playerZ, cx, cz, c.halfLen);
     if (d < bestDist) {
       bestDist = d;
@@ -178,6 +183,7 @@ export function findNearestEnterableVehicle(
       if (dc.hijacked) continue;
       if (dc.lastWx === undefined || dc.lastWz === undefined) continue;
       _tmpWorldCar.set(dc.lastWx, 0, dc.lastWz).applyMatrix4(gisState.root.matrixWorld);
+      if (isBlockedByCyberHubWall(playerX, playerZ, _tmpWorldCar.x, _tmpWorldCar.z)) continue;
       const d = computeEnterableDistance(playerX, playerZ, _tmpWorldCar.x, _tmpWorldCar.z, dc.halfLen ?? 2.0);
       if (d < bestDist) {
         bestDist = d;
