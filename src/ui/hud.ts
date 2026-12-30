@@ -44,6 +44,7 @@ export const driveCtrl = new DriveModeController(scene);
 export const cruiseCtrl = new CruiseModeController(scene);
 export const btnDrive = document.getElementById('btn-drive')!;
 export const btnDriveHud = document.getElementById('btn-drive-hud')!;
+export const btnPaint = document.getElementById('btn-paint');
 export const btnCruise = document.getElementById('btn-cruise')!;
 export const btnCruiseHud = document.getElementById('btn-cruise-hud')!;
 
@@ -209,6 +210,7 @@ export async function enterVehicleWithF() {
     btnDrive.textContent = '🚗 Drive';
     btnDrive.classList.remove('primary');
     btnDriveHud.style.display = 'none';
+    if (btnPaint) btnPaint.style.display = 'none';
     zoneDot.style.background = '#38bdf8';
     zoneDot.style.boxShadow = '0 0 10px #38bdf8';
     renderControlsBar();
@@ -271,6 +273,11 @@ export async function enterVehicleWithF() {
   btnDrive.classList.add('primary');
   btnDriveHud.style.display = 'inline-block';
   btnDriveHud.textContent = `0 km/h · ${target.label}`;
+  if (btnPaint) {
+    btnPaint.style.display = 'inline-block';
+    const sk = driveCtrl.getActiveSkin();
+    btnPaint.textContent = `🎨 ${sk.name}`;
+  }
   zoneDot.style.background = '#22c55e';
   zoneDot.style.boxShadow = '0 0 10px #22c55e';
   enteringVehicleInFlight = false;
@@ -287,7 +294,7 @@ export function renderControlsBar() {
   } else if (state.planeMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Drag</kbd> Look</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
   } else if (state.driveMode) {
-    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake/Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>F</kbd> Exit Car</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake/Drift</span><span><kbd>L</kbd> Paint</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>F</kbd> Exit Car</span>';
   } else {
     controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Alt</kbd> Walk</span><span><kbd>Space</kbd> Jump</span><span><kbd>F</kbd> Enter Car</span><span><kbd>V</kbd> Drive</span><span><kbd>B</kbd> Vibe Ride</span><span><kbd>P</kbd> Plane</span>';
   }
@@ -320,6 +327,7 @@ export async function toggleDriveMode() {
     btnDrive.textContent = '🚗 Drive';
     btnDrive.classList.remove('primary');
     btnDriveHud.style.display = 'none';
+    if (btnPaint) btnPaint.style.display = 'none';
     zoneDot.style.background = '#38bdf8';
     zoneDot.style.boxShadow = '0 0 10px #38bdf8';
     renderControlsBar();
@@ -348,6 +356,11 @@ export async function toggleDriveMode() {
   btnDrive.classList.add('primary');
   btnDriveHud.style.display = 'inline-block';
   btnDriveHud.textContent = `0 km/h · ${driveCtrl.getVisualLabel()}`;
+  if (btnPaint) {
+    btnPaint.style.display = 'inline-block';
+    const sk = driveCtrl.getActiveSkin();
+    btnPaint.textContent = `🎨 ${sk.name}`;
+  }
   zoneDot.style.background = '#22c55e';
   zoneDot.style.boxShadow = '0 0 10px #22c55e';
   renderControlsBar();
@@ -359,6 +372,17 @@ btnDrive?.addEventListener('click', (e) => {
 btnDriveHud?.addEventListener('click', (e) => {
   driveCtrl.toggleVehicleKind();
   btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${driveCtrl.getVisualLabel()}`;
+  if (btnPaint) btnPaint.textContent = `🎨 ${driveCtrl.getActiveSkin().name}`;
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+function cycleDrivePaint(): void {
+  if (!state.driveMode) return;
+  const sk = driveCtrl.cycleActiveSkin(1);
+  if (btnPaint) btnPaint.textContent = `🎨 ${sk.name}`;
+  btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${driveCtrl.getVisualLabel()}`;
+}
+btnPaint?.addEventListener('click', (e) => {
+  cycleDrivePaint();
   (e.currentTarget as HTMLElement | null)?.blur();
 });
 
@@ -371,6 +395,7 @@ export function togglePlaneMode() {
     btnDrive.textContent = '🚗 Drive';
     btnDrive.classList.remove('primary');
     btnDriveHud.style.display = 'none';
+    if (btnPaint) btnPaint.style.display = 'none';
   }
   state.planeMode = !state.planeMode;
   if (cruiseCtrl.active) {
@@ -619,9 +644,13 @@ mmCanvas.addEventListener('click', (e) => {
   }
 });
 
-// Floor height check (steps up onto CyberHub raised plaza & amphitheater)
+// Floor height check (steps up onto CyberHub raised plaza, NH-48 sidewalk curb & amphitheater)
 export function getGroundHeight(x: number, z: number): number {
   let h = 0.05;
+  if (x >= -135 && x <= 135 && z >= -26.5 && z <= 19.2) {
+    // Keep NH-48 sidewalk pavers (z = 15.8..19.2) flush so player ankles never sink
+    h = 0.24;
+  }
   if (x >= -27 && x <= 49 && z >= -26.5 && z <= 15.8) {
     h = 0.24;
     const dx = x - 11, dz = z + 1.5;
@@ -686,6 +715,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
   }
   if (e.code === 'Escape' && !e.repeat && cruiseCtrl.active) void toggleCruiseMode(true);
   if (e.code === 'KeyV' && !e.repeat && !state.planeMode) void toggleDriveMode();
+  if (e.code === 'KeyL' && !e.repeat && state.driveMode) cycleDrivePaint();
   if (e.code === 'KeyC' && !e.repeat && !state.planeMode) toggleCameraMode();
   if (e.code === 'KeyP' && !e.repeat) togglePlaneMode();
   if (e.code === 'KeyR' && state.driveMode) driveCtrl.resetOnNh48();
