@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   ENABLE_GIS, carGroups, colliders, gisLandmarkProxies, keys, metroGroup, runtime, state, teleports, timeOrder,
 } from '../state/appState';
-import { camera, composer, renderer, scene } from '../scene/renderer';
+import { bloom, camera, composer, renderer, scene } from '../scene/renderer';
 import { applyTimeMode } from '../scene/themes';
 import { birds, player, tableColliders } from '../living/npcs';
 import { plane } from '../player/planeController';
@@ -815,5 +815,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  bloom.resolution.set(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5)));
   syncHudBottomOffsets();
 });
