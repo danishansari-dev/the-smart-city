@@ -12,6 +12,7 @@ import {
   TIME_MODES, applyTimeMode, balloons, bannerTex, blimp, cloudGroup, dustCount, dustGeo, dustPos,
   meteor, meteorMat, meteorState, rainCount, rainDrops, rainGeo, rainMat, rainPos, skyDust, starMat,
 } from './scene/themes';
+import { computeNearestMetroAudio, type MetroAudioTrain } from './audio/metroAudio';
 import './scene/storefronts';
 import { initHeroLoader } from './scene/heroLoader';
 import { initRealisticTrafficModels, updateTrafficAndStreams } from './living/traffic';
@@ -517,13 +518,26 @@ function animate() {
     meteorMat.opacity = 0;
   }
 
-  // Animate floating hot-air balloons & cruising Cyber Hub sky blimp!
-  balloons.forEach((b) => {
+  // Animate floating hot-air balloons with realistic staggered propane burner pulses + cruising blimp!
+  const bNightK = Math.max(0.18, starMat.opacity);
+  balloons.forEach((b, bi) => {
     const t = runtime.clock.elapsedTime * b.base.sp + b.phase;
     b.g.position.x = b.base.x + Math.cos(t) * b.base.rad * 0.45;
     b.g.position.z = b.base.z + Math.sin(t) * b.base.rad * 0.35;
     b.g.position.y = b.base.y + Math.sin(t * 1.8) * 2.8;
     b.g.rotation.y = t * 0.3;
+    if (b.uBurnerIntensity) {
+      const elapsed = runtime.clock.elapsedTime;
+      const ph = bi * 2.17;
+      const cycle = (elapsed * 0.09 + ph) % 1.0;
+      const ss = (e0: number, e1: number, x: number) => {
+        const k = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+        return k * k * (3 - 2 * k);
+      };
+      const burst = ss(0.0, 0.04, cycle) * (1.0 - ss(0.18, 0.28, cycle));
+      const flicker = 0.88 + 0.12 * Math.sin(elapsed * 23.0 + ph * 5.0) * Math.sin(elapsed * 11.7);
+      b.uBurnerIntensity.value = (0.14 + 0.86 * burst * flicker) * bNightK;
+    }
   });
   blimp.position.x += dt * 7.5;
   blimp.position.y = 108 + Math.sin(runtime.clock.elapsedTime * 0.6) * 2.2;
@@ -863,7 +877,36 @@ function animate() {
     sfxState.windGain.gain.setTargetAtTime(state.planeMode ? Math.min(0.32, 0.04 + airSpeed * 0.005) : (rainDrops.visible ? 0.14 : 0.04), at, 0.18);
     sfxState.windFilter.frequency.setTargetAtTime(260 + airSpeed * 18, at, 0.18);
     sfxState.rainGain.gain.setTargetAtTime(rainDrops.visible ? 0.20 : 0.0, at, 0.25);
-    sfxState.metroGain.gain.setTargetAtTime(metroDistP < 48 ? Math.pow(1 - metroDistP / 48, 1.6) * (livingState.metroVel / 14) * 0.30 : 0.0, at, 0.12);
+    if (document.hidden) {
+      sfxState.metroGain.gain.setTargetAtTime(0, at, 0.05);
+      if (sfxState.metroHumGain) sfxState.metroHumGain.gain.setTargetAtTime(0, at, 0.05);
+    } else {
+      // Track ALL 6 moving 4-coach trains + hero Cyber City metro with true radial Doppler!
+      const trains: MetroAudioTrain[] = [{
+        centerX: metroGroup.position.x, centerY: 10.0, centerZ: 45.2,
+        fwdX: 1, fwdZ: 0, speedMs: livingState.metroVel, halfLen: 36,
+      }];
+      for (const dtTr of livingState.distTrains) {
+        const coaches = dtTr.coaches as THREE.Group[] | undefined;
+        const mid = coaches && coaches[1] ? coaches[1] : coaches?.[0];
+        if (!mid) continue;
+        const yaw = mid.rotation.y;
+        trains.push({
+          centerX: mid.position.x,
+          centerY: mid.position.y,
+          centerZ: mid.position.z,
+          fwdX: Math.sin(yaw),
+          fwdZ: Math.cos(yaw),
+          speedMs: dtTr.vel ?? 0,
+          halfLen: 44,
+        });
+      }
+      const mp = computeNearestMetroAudio(camera.position.x, camera.position.y, camera.position.z, trains);
+      sfxState.metroGain.gain.setTargetAtTime(mp.targetGain, at, 0.07);
+      if (sfxState.metroFilter) sfxState.metroFilter.frequency.setTargetAtTime(mp.cutoffHz, at, 0.07);
+      if (sfxState.metroHumGain) sfxState.metroHumGain.gain.setTargetAtTime(mp.targetGain * 0.34, at, 0.07);
+      if (sfxState.metroOsc) sfxState.metroOsc.frequency.setTargetAtTime(mp.finalFreqHz, at, 0.07);
+    }
     sfxState.jetGain.gain.setTargetAtTime(state.planeMode ? Math.min(0.12, 0.02 + airSpeed * 0.0018) : 0.0, at, 0.18);
     if (sfxState.jetOsc) sfxState.jetOsc.frequency.setTargetAtTime(85 + airSpeed * 2.1, at, 0.15);
   }
