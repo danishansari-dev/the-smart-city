@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TILE_BASE, livingState, runtime, timeOrder } from '../state/appState';
 import { makeRapidMetroLiveryAtlas, makeSoftDotTex, makeTaperedTrailTex, remapBoxGeoToAtlas } from '../scene/shaders';
+import { assignCityTrafficSlots, createCityTraffic3DFleet } from '../living/cityTraffic3D';
 
 /**
  * Loads traffic_paths.json and creates instanced 12 km² highway light ribbons
@@ -36,6 +37,17 @@ export function initGisTrafficStreams(gisRoot: THREE.Group): void {
           };
           addRoadCars(tp.nh48, 175, 22, 28, 3.6);
           addRoadCars(tp.arterials, 145, 12, 17, 2.8);
+          // Attach 3-draw-call InstancedMesh 3D sedans/autos/buses across ALL 62 city road segments!
+          const nhCount = 175;
+          const isArtFn = (idx: number) => idx >= nhCount;
+          const { archetypes, localIndices } = assignCityTrafficSlots(hCars.length, isArtFn);
+          for (let i = 0; i < hCars.length; i++) {
+            hCars[i].kind = archetypes[i];
+            hCars[i].archIdx = localIndices[i];
+            hCars[i].halfLen = archetypes[i] === 'bus' ? 5.1 : (archetypes[i] === 'auto' ? 1.24 : 2.15);
+          }
+          const fleet = createCityTraffic3DFleet(gisRoot, hCars.length, isArtFn);
+          (livingState as any).cityFleet = fleet;
           livingState.distCars = hCars;
 
           if (hCars.length > 0) {
@@ -103,7 +115,7 @@ export function initGisTrafficStreams(gisRoot: THREE.Group): void {
             livingState.distTrainLampMesh = lampMesh;
             gisRoot.add(lampMesh);
           }
-          console.info(`[GIS] Traffic streams ready: cars=${hCars.length} metro_trains=${livingState.distTrains.length}`);
+          console.info(`[GIS] Traffic streams ready: cars3D=${hCars.length} (sedans=${fleet.counts.sedan}, autos=${fleet.counts.auto}, buses=${fleet.counts.bus}) metro_trains=${livingState.distTrains.length}`);
         } catch (err) {
           console.warn('[GIS] Traffic paths skipped:', err);
         }

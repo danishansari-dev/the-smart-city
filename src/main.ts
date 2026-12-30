@@ -352,9 +352,13 @@ function animate() {
     player.root.rotation.y = state.charYaw;
     player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
     if (player.rbRig) {
-      const { clip, timeScale } = resolveRocketboxClip({ speedMs: vel.speed });
-      player.rbRig.setClip(clip, 0.20);
-      player.rbRig.update(dt, 0, timeScale);
+      const { clip } = resolveRocketboxClip({ speedMs: vel.speed });
+      const nativeSpd = Math.max(0.65, player.rbRig.getNativeSpeed(clip));
+      const matchedScale = clip === 'idle_breathe' || clip === 'wave'
+        ? 1.0
+        : THREE.MathUtils.clamp(vel.speed / nativeSpd, 0.72, 2.05);
+      player.rbRig.setClip(clip, 0.22);
+      player.rbRig.update(dt, 0, matchedScale);
     } else if (player.rig) {
       const pClip = resolveHumanClip({
         speedMs: vel.speed,
@@ -536,9 +540,10 @@ function animate() {
       }
     }
     const nvLen = Math.hypot(vx, vz) || 1;
-    n.hx += (vx / nvLen) * n.speedM * speedMul * dt;
-    n.hz += (vz / nvLen) * n.speedM * speedMul * dt;
-    // Clamp softly near promenade bounds
+    // Clamp per-frame step so zero sudden rubber-banding or teleports happen around corners
+    const maxStep = Math.min(n.speedM * speedMul * dt, n.speedM * 0.05 * 1.5);
+    n.hx += (vx / nvLen) * maxStep;
+    n.hz += (vz / nvLen) * maxStep;
     n.g.position.set(n.hx, n.path.y, n.hz);
 
     let wantYaw = Math.atan2(-vx, -vz);
@@ -552,10 +557,15 @@ function animate() {
     if (n.rbRig) {
       n.g.position.y = n.path.y;
       n.g.rotation.z = 0;
-      const { clip, timeScale } = resolveRocketboxClip({
-        speedMs: n.speedM * speedMul,
+      const curNpcSpeed = n.waveTimer > 0 ? 0 : n.speedM * speedMul;
+      const { clip } = resolveRocketboxClip({
+        speedMs: curNpcSpeed,
         waving: n.waveTimer > 0,
       });
+      const nativeSpd = Math.max(0.65, n.rbRig.getNativeSpeed(clip));
+      const matchedScale = clip === 'wave' || clip === 'idle_breathe'
+        ? 1.0
+        : THREE.MathUtils.clamp(curNpcSpeed / nativeSpd, 0.72, 1.55);
       n.rbRig.setClip(clip, 0.24);
       if (!state.planeMode && distP < 5.5) {
         const toPlayerYaw = Math.atan2(-(state.pos.x - n.hx), -(state.pos.z - n.hz));
@@ -564,8 +574,9 @@ function animate() {
       } else {
         n.rbRig.setHeadLookYaw(0);
       }
-      const distCam = Math.hypot(n.hx - camera.position.x, n.hz - camera.position.z);
-      n.rbRig.update(dt, distCam, timeScale);
+      // World-space distance to camera (never throttle within 35 m!)
+      const distCam = Math.hypot(n.hx - camera.position.x, n.path.y - camera.position.y, n.hz - camera.position.z);
+      n.rbRig.update(dt, distCam, matchedScale);
     } else if (n.rig) {
       n.g.position.y = n.path.y;
       n.g.rotation.z = 0;

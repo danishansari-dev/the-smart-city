@@ -41,7 +41,7 @@ describe('Step #7 · GTA Camera & Character Movement Controller', () => {
   it('maps slow walk, normal walk, jog, and sprint cleanly to distinct clips', () => {
     expect(resolveHumanClip({ speedMs: GTA_MOVE.slowWalkSpeed, onGround: true })).toBe('Walk');
     expect(resolveHumanClip({ speedMs: GTA_MOVE.walkSpeed, onGround: true })).toBe('Walk');
-    expect(resolveHumanClip({ speedMs: 6.0, onGround: true })).toBe('Jog');
+    expect(resolveHumanClip({ speedMs: GTA_MOVE.jogSpeed, onGround: true })).toBe('Jog');
     expect(resolveHumanClip({ speedMs: GTA_MOVE.sprintSpeed, onGround: true })).toBe('Sprint');
   });
 

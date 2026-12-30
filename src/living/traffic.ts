@@ -253,6 +253,10 @@ export function updateTrafficAndStreams(
   };
   if (livingState.distCars.length > 0 && livingState.distHeadMesh) {
     const hCars = livingState.distCars;
+    const cityFleet = (livingState as any).cityFleet as {
+      updateMatrixAt: (gi: number, ai: number, x: number, y: number, z: number, yaw: number) => void;
+      commit: () => void;
+    } | undefined;
     const altMul = 1.0 + 0.45 * THREE.MathUtils.clamp((state.pos.y - 40) / 140, 0, 1);
     const isDayTime = timeOrder[runtime.timeIdx] === 'day';
     for (let i = 0; i < hCars.length; i++) {
@@ -263,21 +267,38 @@ export function updateTrafficAndStreams(
       const hx = sp.x + nx * dc.laneOff;
       const hz = sp.z + nz * dc.laneOff;
       const yaw = Math.atan2(sp.tx * dc.dir, sp.tz * dc.dir);
+      const halfLen = dc.halfLen ?? 2.15;
+
+      // Update real solid 3D sedan/auto/bus instance across ALL 62 city road segments!
+      if (cityFleet && dc.archIdx !== undefined) {
+        const roadY = dc.poly.elev ? 6.55 : 0.16;
+        cityFleet.updateMatrixAt(i, dc.archIdx, hx, roadY, hz, yaw);
+      }
+
       const fast = dc.speed >= 20;
-      const hlLen = isDayTime ? 4.2 : ((fast ? 11.5 : 7.5) * altMul);
-      fxDummy.position.set(hx, dc.y - 0.12, hz);
+      const hlLen = isDayTime ? 0.0 : ((fast ? 10.5 : 7.0) * altMul);
+      const fX = hx + sp.tx * dc.dir * (halfLen + hlLen * 0.45);
+      const fZ = hz + sp.tz * dc.dir * (halfLen + hlLen * 0.45);
+      fxDummy.position.set(fX, dc.poly.elev ? 7.05 : 0.65, fZ);
       fxDummy.rotation.set(0, yaw, 0);
-      fxDummy.scale.set(isDayTime ? 1.8 : 1.7, 1.0, hlLen);
+      if (hlLen > 0.1) {
+        fxDummy.scale.set(dc.kind === 'bus' ? 2.2 : (dc.kind === 'auto' ? 0.9 : 1.55), 0.75, hlLen);
+      } else {
+        fxDummy.scale.setScalar(0.001);
+      }
       fxDummy.updateMatrix();
       livingState.distHeadMesh.setMatrixAt(i, fxDummy.matrix);
       if (livingState.distTailMesh?.visible) {
-        const tlLen = (fast ? 15.0 : 9.8) * altMul;
-        fxDummy.position.set(hx - sp.tx * dc.dir * (hlLen * 0.45 + 1.5), dc.y - 0.16, hz - sp.tz * dc.dir * (hlLen * 0.45 + 1.5));
-        fxDummy.scale.set(1.5, 1.0, tlLen);
+        const tlLen = (fast ? 12.0 : 8.2) * altMul;
+        const rX = hx - sp.tx * dc.dir * (halfLen + tlLen * 0.42);
+        const rZ = hz - sp.tz * dc.dir * (halfLen + tlLen * 0.42);
+        fxDummy.position.set(rX, dc.poly.elev ? 7.02 : 0.62, rZ);
+        fxDummy.scale.set(dc.kind === 'bus' ? 2.1 : (dc.kind === 'auto' ? 0.85 : 1.45), 0.7, tlLen);
         fxDummy.updateMatrix();
         livingState.distTailMesh!.setMatrixAt(i, fxDummy.matrix);
       }
     }
+    if (cityFleet) cityFleet.commit();
     livingState.distHeadMesh.instanceMatrix.needsUpdate = true;
     if (livingState.distTailMesh?.visible) livingState.distTailMesh.instanceMatrix.needsUpdate = true;
   }
