@@ -7,7 +7,7 @@ import {
 import { loadStatus, loadingEl, scene, showError } from './renderer';
 import { TIME_MODES } from './themes';
 import {
-  attachFoliageWindShader, attachPoolRippleShader, attachWorldSidewalkShader,
+  attachFoliageWindShader, attachPoolRippleShader, attachWetAsphaltShader, attachWorldSidewalkShader,
   glassTextures, makeCarShadowTex, makeHeadlightConeTex, makeSoftDotTex,
 } from './shaders';
 import { birds, metroBeamMat, metroBeamMesh, npcGroup, npcs, diners } from '../living/npcs';
@@ -75,8 +75,11 @@ loader.load(
           obj.material.envMapIntensity = 0.45;
           attachFoliageWindShader(obj.material, false);
         } else if (mname === 'Asphalt') {
-          obj.material.roughness = 0.58;
-          obj.material.metalness = 0.05;
+          obj.material = obj.material.clone();
+          obj.material.roughness = 0.62;
+          obj.material.metalness = 0.08;
+          obj.material.envMapIntensity = 1.25;
+          attachWetAsphaltShader(obj.material);
         } else if (mname === 'SilverAlu' || mname === 'ChampagneAlu' || mname === 'DarkSteel') {
           obj.material.metalness = 0.88;
           obj.material.roughness = 0.19;
@@ -223,7 +226,14 @@ loader.load(
     Object.entries(carBuckets).forEach(([, parts], carIdx) => {
       const legacyGrp = new THREE.Group();
       scene.add(legacyGrp);
-      parts.forEach((p) => { legacyGrp.attach(p); p.visible = false; });
+      // Remove and dispose legacy boxy cybercity.glb car geometry so zero dead cubes linger in memory
+      parts.forEach((p) => {
+        legacyGrp.attach(p);
+        p.removeFromParent();
+        if (p.geometry) p.geometry.dispose();
+        const pm = p.material as THREE.Material | undefined;
+        if (pm && !Array.isArray(pm)) pm.dispose();
+      });
       const box = new THREE.Box3().setFromObject(legacyGrp);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());

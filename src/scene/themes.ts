@@ -268,39 +268,91 @@ blimp.position.set(-110, 108, -18);
 skyCraftGroup.add(blimp);
 scene.add(skyCraftGroup);
 
-// Atmospheric Starfield + Drifting Soft Clouds + Monsoon Rain streaks!
+// Atmospheric Twinkling Starfield ShaderMaterial (1,650 stars, horizon skyglow fade, soft glow!)
 const starGeo = new THREE.BufferGeometry();
-const starCount = 720;
+const starCount = 1650;
 const starPos = new Float32Array(starCount * 3);
-const starColors = new Float32Array(starCount * 3);
+const starTint = new Float32Array(starCount * 3);
+const starSize = new Float32Array(starCount);
+const starPhase = new Float32Array(starCount);
+const starSpeed = new Float32Array(starCount);
 const _stCol = new THREE.Color();
 for (let i = 0; i < starCount; i++) {
   const th = Math.random() * Math.PI * 2;
-  const ph = Math.acos(0.18 + Math.random() * 0.82);
-  const r = 380 + Math.random() * 120;
+  // Clamp above 7 deg elevation so stars stay clear of NH-48 skyline haze
+  const ph = Math.acos(0.12 + Math.random() * 0.88);
+  const r = 460 + Math.random() * 140;
   starPos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
   starPos[i * 3 + 1] = Math.cos(ph) * r;
   starPos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
   const temp = Math.random();
-  _stCol.setHex(temp < 0.25 ? 0xbfdbfe : (temp < 0.78 ? 0xf8fafc : 0xfef3c7));
-  const bright = 0.55 + Math.random() * 0.45;
-  starColors[i * 3] = _stCol.r * bright;
-  starColors[i * 3 + 1] = _stCol.g * bright;
-  starColors[i * 3 + 2] = _stCol.b * bright;
+  _stCol.setHex(temp < 0.20 ? 0xb8d4ff : (temp < 0.85 ? 0xe8f0ff : 0xffe3b3));
+  starTint[i * 3] = _stCol.r;
+  starTint[i * 3 + 1] = _stCol.g;
+  starTint[i * 3 + 2] = _stCol.b;
+  starSize[i] = 2.2 + Math.random() * 3.4;
+  starPhase[i] = Math.random() * Math.PI * 2;
+  starSpeed[i] = 0.6 + Math.random() * 1.4;
 }
 starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-export const starMat = new THREE.PointsMaterial({
-  map: _softGlowDotTex,
-  color: 0xffffff,
-  vertexColors: true,
-  size: 4.4,
+starGeo.setAttribute('aTint', new THREE.BufferAttribute(starTint, 3));
+starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSize, 1));
+starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhase, 1));
+starGeo.setAttribute('aSpeed', new THREE.BufferAttribute(starSpeed, 1));
+
+export const starShaderMat = new THREE.ShaderMaterial({
   transparent: true,
-  opacity: 0.25,
-  blending: THREE.AdditiveBlending,
   depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  fog: false,
+  uniforms: {
+    uTime: livingState.uTime,
+    uNightFactor: { value: 0.25 },
+    uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio : 1, 2) },
+  },
+  vertexShader: `
+    attribute float aSize;
+    attribute float aPhase;
+    attribute float aSpeed;
+    attribute vec3 aTint;
+    uniform float uTime;
+    uniform float uPixelRatio;
+    varying float vTwinkle;
+    varying float vHorizonFade;
+    varying vec3 vTint;
+    void main() {
+      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mvPos;
+      gl_PointSize = clamp(aSize * uPixelRatio, 1.5, 9.0);
+      vTwinkle = 0.78 + 0.22 * sin(uTime * aSpeed + aPhase);
+      float elev = normalize(position).y;
+      vHorizonFade = smoothstep(0.10, 0.34, elev);
+      vTint = aTint;
+    }
+  `,
+  fragmentShader: `
+    uniform float uNightFactor;
+    varying float vTwinkle;
+    varying float vHorizonFade;
+    varying vec3 vTint;
+    void main() {
+      vec2 uv = gl_PointCoord * 2.0 - 1.0;
+      float r2 = dot(uv, uv);
+      if (r2 > 1.0) discard;
+      float r = sqrt(r2);
+      float core = exp(-r2 * 10.0);
+      float halo = pow(1.0 - r, 2.6) * 0.42;
+      float alpha = (core + halo) * vTwinkle * vHorizonFade * uNightFactor;
+      gl_FragColor = vec4(vTint * (0.9 + core * 0.5), alpha);
+    }
+  `,
 });
-export const stars = new THREE.Points(starGeo, starMat);
+// Compatibility shim so existing starMat.opacity reads/writes drive uNightFactor cleanly
+export const starMat = {
+  get opacity() { return starShaderMat.uniforms.uNightFactor.value; },
+  set opacity(v: number) { starShaderMat.uniforms.uNightFactor.value = v; },
+};
+export const stars = new THREE.Points(starGeo, starShaderMat);
 scene.add(stars);
 
 // Volumetric-style feathery procedural clouds (soft layered radial puffs — zero blobby spheres!)

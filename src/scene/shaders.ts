@@ -269,6 +269,60 @@ export function attachFoliageWindShader(mat: THREE.MeshStandardMaterial, isInsta
   };
 }
 
+/**
+ * Upgrades NH-48 / Cyber City asphalt with world-space dual-octave FBM micro-roughness,
+ * subtle tire-track sheen along lane centers, and Monsoon wetness reflection response
+ * (+0 extra draw calls; zero extra textures!).
+ */
+export function attachWetAsphaltShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'tsc-wet-asphalt-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = livingState.uWetness;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAspWorldPos;')
+      .replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvAspWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uWetness;
+varying vec3 vAspWorldPos;
+float aspHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float aspNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(aspHash(i), aspHash(i + vec2(1.0, 0.0)), f.x),
+             mix(aspHash(i + vec2(0.0, 1.0)), aspHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+// Dual-octave asphalt aggregate + damp puddle patches
+float nCoarse = aspNoise(vAspWorldPos.xz * 0.14);
+float nFine = aspNoise(vAspWorldPos.xz * 0.85);
+float patchVal = nCoarse * 0.68 + nFine * 0.32;
+// Subtle longitudinal tire tracks on east/west lanes
+float track = smoothstep(0.6, 0.0, abs(sin((vAspWorldPos.z - 22.5) * 1.65)));
+float darken = mix(0.84, 1.06, patchVal) * mix(1.0, 0.88, track * 0.5 + uWetness * 0.35);
+diffuseColor.rgb *= darken;`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+float rnC = aspNoise(vAspWorldPos.xz * 0.12 + vec2(4.2, -1.7));
+float rnF = aspNoise(vAspWorldPos.xz * 0.75 + vec2(-2.1, 3.3));
+float wetPatch = smoothstep(0.42, 0.74, rnC * 0.7 + rnF * 0.3);
+float dryR = mix(0.76, 0.42, wetPatch * 0.55);
+float wetR = mix(0.32, 0.16, wetPatch);
+roughnessFactor = mix(dryR, wetR, uWetness);`,
+      );
+  };
+}
+
 export function makeSidewalkPaverTex() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;

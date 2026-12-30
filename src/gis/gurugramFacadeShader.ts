@@ -219,18 +219,27 @@ if (abs(vGisWorldNormal.y) < 0.55 && int(floor(vGisStyle + 0.5)) >= 0) {
   vec3 finalEmit = glowCol * lit * (eStyle == 1 ? 1.15 : 0.92);
 
   // Golf Course Rd / Cyber Square signature night lighting (strictly zero during day via uDuskFactor!)
+  // Uses fwidth() AA + structural mullion breaks every 6.5 m + distance fade to eliminate moire shimmer!
+  float fwY = max(fwidth(vGisWorldUv.y), 0.02);
   if (eStyle == 2 && vGisWorldUv.y > 6.2) {
-    // Warm golden LED balcony slab ribbons on ~40% of taller residential towers
-    float hasRibbon = step(0.60, gHash(vec3(eFid, 4.0, 9.0)));
+    // Warm golden LED balcony slab ribbons on ~45% of taller residential towers
+    float hasRibbon = step(0.55, gHash(vec3(eFid, 4.0, 9.0)));
     float slabY = fract((vGisWorldUv.y - 2.8) / 3.1);
-    float ribbonBand = smoothstep(0.16, 0.09, slabY) * step(0.01, slabY);
-    finalEmit += vec3(1.0, 0.76, 0.34) * ribbonBand * hasRibbon * 0.58;
+    float band = smoothstep(0.06 - fwY, 0.06 + fwY, slabY)
+               * (1.0 - smoothstep(0.16 - fwY, 0.16 + fwY, slabY));
+    float colGap = smoothstep(0.15, 0.35, abs(mod(vGisWorldUv.x, 6.5) - 3.25));
+    float camDist = length(cameraPosition - vGisWorldPos);
+    float ribbonDistFade = 1.0 - smoothstep(380.0, 950.0, camDist);
+    finalEmit += vec3(1.00, 0.72, 0.28) * band * colGap * hasRibbon * ribbonDistFade * 0.78;
   } else if (eStyle == 0 && vGisWorldUv.y > 8.0) {
-    // Subtle cool-white/cyan vertical fin accents on ~35% of glass corporate towers
-    float hasCrown = step(0.65, gHash(vec3(eFid, 11.0, 3.0)));
+    // Subtle cool-white/cyan vertical fin & crown accents on ~50% of glass corporate towers
+    float hasCrown = step(0.50, gHash(vec3(eFid, 11.0, 3.0)));
     float finU = fract(vGisWorldUv.x / 13.6);
-    float finStrip = smoothstep(0.035, 0.01, finU) + smoothstep(0.965, 0.99, finU);
-    finalEmit += mix(vec3(0.68, 0.92, 1.0), vec3(0.98, 0.86, 0.58), gHash(vec3(eFid, 2.0, 7.0))) * clamp(finStrip, 0.0, 1.0) * hasCrown * 0.42;
+    float finStrip = smoothstep(0.032, 0.008, finU) + smoothstep(0.968, 0.992, finU);
+    float camDist = length(cameraPosition - vGisWorldPos);
+    float crownFade = 1.0 - smoothstep(900.0, 2200.0, camDist);
+    vec3 coolCrownLED = mix(vec3(0.84, 0.93, 1.00), vec3(0.98, 0.86, 0.58), gHash(vec3(eFid, 2.0, 7.0)));
+    finalEmit += coolCrownLED * clamp(finStrip, 0.0, 1.0) * hasCrown * crownFade * 0.56;
   }
 
   totalEmissiveRadiance = finalEmit * uDuskFactor;
