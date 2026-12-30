@@ -445,6 +445,24 @@ def main() -> int:
             total_meta += len(rows)
         print(f"  OK tiles/meta/*.json: {len(meta_files)} tiles | buildings={total_meta}")
 
+    # Validate Step 2 MiniSearch client index (data/search.json)
+    search_path = root / "data" / "search.json"
+    if search_path.exists():
+        s_raw = search_path.read_bytes()
+        if len(s_raw) > 512 * 1024:
+            errors.append(f"data/search.json: size {len(s_raw)/1024:.1f} KB exceeds 512 KB raw cap")
+        s_data = json.loads(s_raw.decode("utf-8"))
+        s_docs = s_data.get("docs", [])
+        if not isinstance(s_docs, list) or len(s_docs) < 50:
+            errors.append("data/search.json: expected >= 50 indexed docs")
+        else:
+            for d in s_docs:
+                px, _, pz = d.get("pos", [0, 0, 0])
+                if not (math.isfinite(px) and math.isfinite(pz) and abs(px) <= 2500 and abs(pz) <= 2500):
+                    errors.append(f"data/search.json: doc {d.get('id')} out of bounds ({px}, {pz})")
+                    break
+            print(f"  OK data/search.json: {len(s_raw)/1024:.1f} KB | docs={len(s_docs)}")
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:

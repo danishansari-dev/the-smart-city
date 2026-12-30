@@ -15,6 +15,7 @@ import './scene/storefronts';
 import { initHeroLoader } from './scene/heroLoader';
 import { initRealisticTrafficModels, updateTrafficAndStreams } from './living/traffic';
 import { initSilverZeppelins, updateSilverZeppelins } from './living/zeppelinAds';
+import { initCitySearch } from './ui/searchBar';
 import {
   audioCtx, playCarHorn, playDriveImpact, playFootstep, playLandingThud, playMetroChime, sfxState, updateDriveAudio,
 } from './audio/soundEngine';
@@ -912,4 +913,5 @@ void initHumanRigs();
 void initRocketboxHumans();
 void initRealisticTrafficModels();
 void initSilverZeppelins(scene, blimp);
+initCitySearch();
 animate();
