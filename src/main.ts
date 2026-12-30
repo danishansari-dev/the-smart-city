@@ -48,6 +48,10 @@ import {
 const forward = new THREE.Vector3();
 const right = new THREE.Vector3();
 const moveDir = new THREE.Vector3();
+// Reused scratch vectors to avoid per-frame GC allocations inside animate()
+const tmpCamTarget = new THREE.Vector3();
+const tmpLookAt = new THREE.Vector3();
+let lastMinimapDraw = 0;
 
 
 const gisTmpCam = new THREE.Vector3();
@@ -166,7 +170,8 @@ function animate() {
         camera.position.set(wantCamX, wantCamY, wantCamZ);
         runtime.snapCamNextFrame = false;
       } else {
-        camera.position.lerp(new THREE.Vector3(wantCamX, wantCamY, wantCamZ), 1 - Math.exp(-driftLag * dt));
+        tmpCamTarget.set(wantCamX, wantCamY, wantCamZ);
+        camera.position.lerp(tmpCamTarget, 1 - Math.exp(-driftLag * dt));
       }
       camera.lookAt(driveCtrl.position.x + sinH * 2.4, driveCtrl.position.y + 0.9, driveCtrl.position.z + cosH * 2.4);
     }
@@ -448,12 +453,12 @@ function animate() {
     // Position camera (GTA over-the-shoulder 3rd-person orbit or crisp 1st-person eye-level)
     if (state.firstPerson) {
       camera.position.set(state.pos.x, state.pos.y + 1.62 + livingState.camDipY, state.pos.z);
-      const lookAtPt = new THREE.Vector3(
+      tmpLookAt.set(
         camera.position.x - Math.sin(state.yaw) * Math.cos(state.pitch) * 10,
         camera.position.y + Math.sin(state.pitch) * 10,
         camera.position.z - Math.cos(state.yaw) * Math.cos(state.pitch) * 10
       );
-      camera.lookAt(lookAtPt);
+      camera.lookAt(tmpLookAt);
     } else {
       const camTarget = computeGtaCameraTarget({
         posX: state.pos.x,
@@ -960,16 +965,20 @@ function animate() {
     sun.position.set(sx - 90, 68, sz + 85);
     sun.target.updateMatrixWorld();
   }
-  drawMinimap();
+  const frameNow = performance.now();
+  if (frameNow - lastMinimapDraw >= 66) {
+    lastMinimapDraw = frameNow;
+    drawMinimap();
+  }
   if (ENABLE_DEBUG) renderer.info.reset();
   composer.render();
-  if (ENABLE_GIS && performance.now() - gisState.lastTick > 250) {
-    gisState.lastTick = performance.now();
+  if (ENABLE_GIS && frameNow - gisState.lastTick > 250) {
+    gisState.lastTick = frameNow;
     tickGisStreaming();
     updateRooftopProps(camera.position);
   }
-  if (debugHud && performance.now() - lastDebugUpdate > 250) {
-    lastDebugUpdate = performance.now();
+  if (debugHud && frameNow - lastDebugUpdate > 250) {
+    lastDebugUpdate = frameNow;
     const calls = renderer.info.render.calls;
     const tris = renderer.info.render.triangles;
     const trisK = tris >= 1e6 ? `${(tris / 1e6).toFixed(2)}M` : `${Math.round(tris / 1000)}k`;
