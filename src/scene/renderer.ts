@@ -24,9 +24,30 @@ scene.background = new THREE.Color(0x4b6a9b);
 scene.fog = new THREE.FogExp2(0x7c7482, 0.0020);
 scene.add(metroGroup);
 
-export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-// Cap DPR at 1.5x to cut HiDPI fillrate by ~44% vs 2x with minimal perceived sharpness loss
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+export type PerfMode = 'low' | 'high';
+
+/**
+ * Resolves the rendering tier using `?perf=low|high` URL override or a lightweight hardware heuristic
+ * (inspired by `git-city`'s `perfMode.ts`). Low tier skips post-processing bloom and caps DPR at 1.0.
+ */
+function detectPerfMode(): PerfMode {
+  if (typeof window === 'undefined') return 'high';
+  const param = new URLSearchParams(window.location.search).get('perf');
+  if (param === 'low' || param === 'high') return param;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (mem !== undefined && mem < 4) return 'low';
+  if (navigator.hardwareConcurrency && navigator.hardwareConcurrency < 4) return 'low';
+  if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return 'low';
+  return 'high';
+}
+
+export const PERF_MODE: PerfMode = detectPerfMode();
+const bloomParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('bloom') : null;
+export const USE_BLOOM = bloomParam === '1' ? true : (bloomParam === '0' ? false : PERF_MODE === 'high');
+
+export const renderer = new THREE.WebGLRenderer({ antialias: PERF_MODE === 'high', powerPreference: 'high-performance' });
+// Low tier caps DPR at 1.0; high tier caps at 1.5x to cut HiDPI fillrate by ~44% vs 2x
+renderer.setPixelRatio(PERF_MODE === 'low' ? 1 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
