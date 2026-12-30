@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  ENABLE_GIS, carGroups, colliders, keys, metroGroup, runtime, state, teleports, timeOrder,
+  ENABLE_GIS, carGroups, colliders, gisLandmarkProxies, keys, metroGroup, runtime, state, teleports, timeOrder,
 } from '../state/appState';
 import { camera, composer, renderer, scene } from '../scene/renderer';
 import { applyTimeMode } from '../scene/themes';
@@ -427,14 +427,108 @@ export function togglePlaneMode() {
 btnPlane?.addEventListener('click', togglePlaneMode);
 
 
-// Live 2D radar mini-map drawer
+// Live 2D radar mini-map drawer (auto-zooms out to 12 km² corridor when flying far from CyberHub!)
 const mmCanvas = document.getElementById('minimap') as HTMLCanvasElement;
 const mmCtx = mmCanvas.getContext('2d')!;
+const _lmCenterTmp = new THREE.Vector3();
+let lastMinimapWide = false;
+let lastMinimapHalfSpan = 1600;
+
+/**
+ * Finds the nearest loaded 12 km² landmark proxy name and distance in meters to (x, z).
+ * @param x - World X coordinate
+ * @param z - World Z coordinate
+ * @returns Closest landmark title and distance, or null if none are loaded
+ */
+export function findNearestGisLandmark(x: number, z: number): { name: string; distM: number } | null {
+  let bestName: string | null = null;
+  let bestDist = Infinity;
+  for (const px of gisLandmarkProxies as any[]) {
+    if (!px?.worldBox || !px?.info?.title) continue;
+    px.worldBox.getCenter(_lmCenterTmp);
+    const d = Math.hypot(_lmCenterTmp.x - x, _lmCenterTmp.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      bestName = px.info.title;
+    }
+  }
+  return bestName ? { name: bestName, distM: bestDist } : null;
+}
+
 export function drawMinimap() {
   const w = mmCanvas.width, h = mmCanvas.height;
   mmCtx.clearRect(0, 0, w, h);
   mmCtx.fillStyle = 'rgba(10, 16, 30, 0.92)';
   mmCtx.fillRect(0, 0, w, h);
+
+  // Switch seamlessly to wide-area 12 km² radar whenever player flies/drives outside the hero plaza
+  const isWide = state.planeMode || Math.abs(state.pos.x) > 105 || state.pos.z < -92 || state.pos.z > 65;
+  lastMinimapWide = isWide;
+
+  if (isWide) {
+    const halfSpan = Math.max(950, Math.ceil(Math.max(Math.abs(state.pos.x - 11), Math.abs(state.pos.z)) * 1.25 / 100) * 100);
+    lastMinimapHalfSpan = halfSpan;
+    const toWX = (wx: number) => w * 0.5 + ((wx - 11) / (halfSpan * 2)) * w;
+    const toWZ = (wz: number) => h * 0.5 + (wz / (halfSpan * 2)) * h;
+
+    // Subtle radar grid & distance ring
+    mmCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    mmCtx.lineWidth = 1;
+    mmCtx.beginPath();
+    mmCtx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.36, 0, Math.PI * 2);
+    mmCtx.stroke();
+
+    // All loaded real-world 12 km² landmarks
+    for (const px of gisLandmarkProxies as any[]) {
+      if (!px?.worldBox) continue;
+      px.worldBox.getCenter(_lmCenterTmp);
+      const lx = toWX(_lmCenterTmp.x);
+      const lz = toWZ(_lmCenterTmp.z);
+      if (lx < 2 || lx > w - 2 || lz < 2 || lz > h - 2) continue;
+      mmCtx.fillStyle = '#38bdf8';
+      mmCtx.beginPath();
+      mmCtx.arc(lx, lz, 2.2, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+
+    // CyberHub Home beacon ('CH')
+    mmCtx.fillStyle = '#f59e0b';
+    mmCtx.beginPath();
+    mmCtx.arc(toWX(11), toWZ(0), 4, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.fillStyle = '#fef3c7';
+    mmCtx.font = '700 8px system-ui,sans-serif';
+    mmCtx.textAlign = 'center';
+    mmCtx.fillText('CH', toWX(11), toWZ(0) - 6);
+
+    // Compass 'N' marker at top-center
+    mmCtx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    mmCtx.font = '700 9px system-ui,sans-serif';
+    mmCtx.fillText('N', w * 0.5, 10);
+
+    // Scale label in top-left
+    mmCtx.textAlign = 'left';
+    mmCtx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    mmCtx.font = '600 8px system-ui,sans-serif';
+    mmCtx.fillText(`${((halfSpan * 2) / 1000).toFixed(1)} km`, 5, 10);
+
+    // Live Player / Plane directional arrow
+    const ppx = toWX(state.pos.x);
+    const ppy = toWZ(state.pos.z);
+    mmCtx.save();
+    mmCtx.translate(ppx, ppy);
+    mmCtx.rotate(-state.charYaw);
+    mmCtx.fillStyle = state.planeMode ? '#fbbf24' : '#38bdf8';
+    mmCtx.beginPath();
+    mmCtx.moveTo(0, -6);
+    mmCtx.lineTo(4.5, 5);
+    mmCtx.lineTo(0, 2.5);
+    mmCtx.lineTo(-4.5, 5);
+    mmCtx.closePath();
+    mmCtx.fill();
+    mmCtx.restore();
+    return;
+  }
 
   // World bounds: X -110..110, Z -95..70
   const toX = (wx: number) => ((wx + 110) / 220) * w;
@@ -499,15 +593,19 @@ if (mmWrap) {
   mmWrap.style.position = 'relative';
   mmWrap.appendChild(mapBtn);
 }
-// Click anywhere on the Mini-Map to teleport / fly straight there!
+// Click anywhere on the Mini-Map to teleport / fly straight there (respects wide vs hero radar scale)!
 mmCanvas.style.cursor = 'pointer';
 mmCanvas.addEventListener('click', (e) => {
   e.stopPropagation();
   const rect = mmCanvas.getBoundingClientRect();
   const nx = (e.clientX - rect.left) / rect.width;
   const ny = (e.clientY - rect.top) / rect.height;
-  const wx = THREE.MathUtils.clamp(nx * 220 - 110, -105, 105);
-  const wz = THREE.MathUtils.clamp(ny * 165 - 95, -88, 60);
+  const wx = lastMinimapWide
+    ? THREE.MathUtils.clamp(11 + (nx - 0.5) * lastMinimapHalfSpan * 2, -2100, 2100)
+    : THREE.MathUtils.clamp(nx * 220 - 110, -105, 105);
+  const wz = lastMinimapWide
+    ? THREE.MathUtils.clamp((ny - 0.5) * lastMinimapHalfSpan * 2, -2100, 2300)
+    : THREE.MathUtils.clamp(ny * 165 - 95, -88, 60);
   if (cruiseCtrl.active) {
     controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
   } else if (state.planeMode) {

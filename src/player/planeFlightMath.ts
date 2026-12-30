@@ -71,3 +71,74 @@ export function computeAerialFogScale(planeMode: boolean, altY: number): number 
   const t = Math.min(1, (altY - 25) / 70);
   return 1.0 - 0.42 * t;
 }
+
+const COMPASS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+/**
+ * Converts a Three.js heading yaw (where 0 faces -Z North, -PI/2 faces +X East)
+ * into an 8-point compass bearing string.
+ * @param yawRad - Heading yaw in radians
+ * @returns Compass label such as 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', or 'NW'
+ */
+export function getCompassHeading(yawRad: number): string {
+  // Forward vector in world XZ is (-sin(yaw), -cos(yaw)); bearing clockwise from North (-Z) is atan2(fx, -fz)
+  const fx = -Math.sin(yawRad);
+  const fz = -Math.cos(yawRad);
+  const deg = ((Math.atan2(fx, -fz) * 180) / Math.PI + 360) % 360;
+  return COMPASS_8[Math.round(deg / 45) % 8];
+}
+
+/**
+ * Converts a world offset vector from CyberHub (11, 0) into an 8-point cardinal bearing.
+ * @param dx - World X offset in meters (+East)
+ * @param dz - World Z offset in meters (+South)
+ * @returns Compass bearing from origin ('N', 'NE', ..., 'NW')
+ */
+export function getBearingFromOrigin(dx: number, dz: number): string {
+  const deg = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
+  return COMPASS_8[Math.round(deg / 45) % 8];
+}
+
+/**
+ * Computes approximate Gurugram corridor zone, distance from CyberHub, and live aerial readout
+ * so the pilot always knows WHICH area/landmark they are flying over even far from the plaza.
+ * @param x - World X position in meters
+ * @param z - World Z position in meters
+ * @param altY - Altitude in meters
+ * @param speedMs - Speed in m/s
+ * @param yawRad - Plane heading yaw in radians
+ * @param holdingStop - Whether Space hover-brake is held
+ * @param nearestName - Optional nearest loaded landmark title from gisLandmarkProxies
+ * @param nearestDistM - Distance in meters to that landmark
+ * @returns Crisp human-readable status pill string
+ */
+export function formatAerialLocationLabel(
+  x: number,
+  z: number,
+  altY: number,
+  speedMs: number,
+  yawRad: number,
+  holdingStop: boolean,
+  nearestName?: string | null,
+  nearestDistM = Infinity,
+): string {
+  const heading = getCompassHeading(yawRad);
+  const kmh = Math.round(speedMs * 3.6);
+  const homeDx = x - 11;
+  const homeDz = z;
+  const homeDistM = Math.hypot(homeDx, homeDz);
+
+  let place: string;
+  if (homeDistM < 165) {
+    place = 'DLF CyberHub · Gurugram';
+  } else if (nearestName && Number.isFinite(nearestDistM) && nearestDistM < 1200) {
+    const cleanName = nearestName.replace(/\s*\(OSM echo\)\s*/i, '').trim();
+    const dStr = nearestDistM < 150 ? 'Over' : `${(nearestDistM / 1000).toFixed(1)} km from`;
+    place = `${dStr} ${cleanName} · Gurugram`;
+  } else {
+    const dir = getBearingFromOrigin(homeDx, homeDz);
+    place = `${(homeDistM / 1000).toFixed(1)} km ${dir} of CyberHub · Gurugram`;
+  }
+
+  return `✈ ${place} · ${heading} · Alt ${Math.round(altY)}m · ${kmh} km/h${holdingStop ? ' · Hover' : ''}`;
+}
