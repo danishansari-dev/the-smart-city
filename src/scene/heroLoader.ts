@@ -226,17 +226,20 @@ loader.load(
     Object.entries(carBuckets).forEach(([, parts], carIdx) => {
       const legacyGrp = new THREE.Group();
       scene.add(legacyGrp);
+      // Attach all parts first so the bounding box captures the real NH-48 road coordinates
+      // (removing them before setFromObject previously yielded (0,0,0), spawning cars inside CyberHub Amphitheater!)
+      parts.forEach((p) => legacyGrp.attach(p));
+      legacyGrp.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(legacyGrp);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
       // Remove and dispose legacy boxy cybercity.glb car geometry so zero dead cubes linger in memory
       parts.forEach((p) => {
-        legacyGrp.attach(p);
         p.removeFromParent();
         if (p.geometry) p.geometry.dispose();
         const pm = p.material as THREE.Material | undefined;
         if (pm && !Array.isArray(pm)) pm.dispose();
       });
-      const box = new THREE.Box3().setFromObject(legacyGrp);
-      const center = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
       scene.remove(legacyGrp);
 
       // Blender Y = -22.5/-26.2 -> Three.js Z = +22.5/+26.2 (Westbound, -X)
