@@ -393,11 +393,13 @@ function animate() {
       const { clip } = resolveRocketboxClip({ speedMs: vel.speed });
       const nativeSpd = Math.max(0.65, player.rbRig.getNativeSpeed(clip));
       const matchedScale = !state.onGround
-        ? 0.65
+        ? 0.25
         : (clip === 'idle_breathe' || clip === 'wave'
             ? 1.0
             : THREE.MathUtils.clamp(vel.speed / nativeSpd, 0.75, 2.05));
       player.rbRig.setClip(clip, 0.22);
+      // Drive real-time 3-phase GTA/Vice City airborne knee-tuck & raised-arms pose over Bip01 bones
+      player.rbRig.setAirborneState(state.onGround, state.velY, vel.speed);
       player.rbRig.update(dt, 0, matchedScale);
     } else if (player.rig) {
       const pClip = resolveHumanClip({
@@ -408,12 +410,25 @@ function animate() {
       const timeScale = pClip === 'Idle' || pClip === 'Jump' ? 1.0 : vel.speed / refSpeed;
       player.rig.setClip(pClip, pClip === 'Jump' ? 0.12 : 0.20);
       player.rig.update(dt, 0, timeScale);
+    } else if (!state.onGround) {
+      // Fallback procedural explorer character GTA airborne tuck pose (both knees up & arms raised!)
+      const k = 1 - Math.exp(-14 * dt);
+      const phase = THREE.MathUtils.clamp(state.velY / 5.2, -1, 1);
+      const legTuck = phase >= 0 ? 0.78 : 0.42;
+      player.legL.rotation.x += (-legTuck - player.legL.rotation.x) * k;
+      player.legR.rotation.x += (-legTuck * 0.92 - player.legR.rotation.x) * k;
+      player.armL.rotation.x += (-1.25 - player.armL.rotation.x) * k;
+      player.armR.rotation.x += (-1.25 - player.armR.rotation.x) * k;
+      player.armL.rotation.z += (-0.42 - player.armL.rotation.z) * k;
+      player.armR.rotation.z += (0.42 - player.armR.rotation.z) * k;
     } else if (moving && state.onGround) {
       const swing = Math.sin(state.walkPhase) * Math.min(0.9, vel.speed / 10);
       player.legL.rotation.x = swing;
       player.legR.rotation.x = -swing;
       player.armL.rotation.x = -swing * 0.8;
       player.armR.rotation.x = swing * 0.8;
+      player.armL.rotation.z *= Math.exp(-10 * dt);
+      player.armR.rotation.z *= Math.exp(-10 * dt);
       player.body.position.y = Math.abs(Math.sin(state.walkPhase * 2)) * 0.05;
     } else {
       const damp = Math.exp(-10 * dt);
@@ -421,6 +436,8 @@ function animate() {
       player.legR.rotation.x *= damp;
       player.armL.rotation.x *= damp;
       player.armR.rotation.x *= damp;
+      player.armL.rotation.z *= damp;
+      player.armR.rotation.z *= damp;
       player.body.position.y = Math.sin(runtime.clock.elapsedTime * 2.2) * 0.015;
     }
 
