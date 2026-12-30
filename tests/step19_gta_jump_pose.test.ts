@@ -9,9 +9,11 @@ describe('PR #30 · GTA / Vice City Airborne Jump Pose (Bip01)', () => {
     expect(rise.calfBendL).toBeLessThan(-0.9);
     expect(rise.calfBendR).toBeLessThan(-0.9);
     expect(rise.spineLean).toBeGreaterThan(0.2);
-    expect(rise.armRaiseY).toBeGreaterThan(0.6);
-    expect(rise.armFwdZ).toBeLessThan(-0.3);
-    expect(rise.elbowBend).toBeLessThan(-0.3);
+    // Natural athletic flare (avoids stiff horizontal T-pose!)
+    expect(rise.armRaiseY).toBeGreaterThan(0.2);
+    expect(rise.armRaiseY).toBeLessThan(0.6);
+    expect(rise.armFwdZ).toBeLessThan(-0.5);
+    expect(rise.elbowBend).toBeLessThan(-0.8);
     expect(rise.pelvisLiftY).toBeGreaterThan(0.04);
   });
 
