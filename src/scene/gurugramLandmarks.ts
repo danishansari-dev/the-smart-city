@@ -169,7 +169,8 @@ export function initGurugramLandmarks(scene: THREE.Scene): void {
           panel.rotation.order = 'ZYX';
           panel.rotation.set(0, Math.PI / 2, -0.24);
           if (bFace) {
-            clone.updateMatrixWorld(true);
+            // Update grp.matrixWorld BEFORE worldToLocal so the banner stays on the NH-48 pylon instead of mirroring into CyberHub!
+            grp.updateMatrixWorld(true);
             const fBox = new THREE.Box3().setFromObject(bFace);
             const fCenter = fBox.getCenter(new THREE.Vector3());
             grp.worldToLocal(fCenter);
