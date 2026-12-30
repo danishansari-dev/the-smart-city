@@ -352,7 +352,7 @@ function animate() {
       }
       spawnDustBurst(state.pos.x, state.pos.y, state.pos.z, 3, 0.72);
     }
-    const grav = state.velY > 0 ? 18.5 : 26.5; // crisp weighty GTA landing arc!
+    const grav = state.velY > 0 ? 16.5 : 23.5; // crisp, readable GTA jump arc & weighty landing!
     state.velY -= grav * dt;
     state.pos.y += state.velY * dt;
     const groundY = getGroundHeight(state.pos.x, state.pos.z);

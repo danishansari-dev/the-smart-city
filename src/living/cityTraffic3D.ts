@@ -84,13 +84,18 @@ export function buildCityVehicleGeometry(kind: CityTrafficArchetype): THREE.Buff
 }
 
 const SEDAN_PALETTE = [
-  0xe2e8f0, // Pearl white
-  0x94a3b8, // Metallic silver
-  0x334155, // Graphite grey
-  0x991b1b, // Deep crimson
-  0xd6c7b2, // Champagne
-  0x6b4f3a, // Warm bronze
-  0x1e293b, // Midnight slate
+  0xfb4f78, // Miami Coral
+  0x06d6d6, // Electric Aqua
+  0xfacc15, // Canary Yellow
+  0xff6b2b, // Sunset Orange
+  0x2ee6a6, // Vice Mint
+  0x2563eb, // Cobalt Blue
+  0xe11d48, // Candy Crimson
+  0x7c3aed, // Midnight Violet
+  0xec4899, // Flamingo Pink
+  0xf8fafc, // Pearl White
+  0x10b981, // Emerald Coast
+  0xeab308, // Champagne Gold
 ];
 
 /**
@@ -225,9 +230,9 @@ export function createCityTraffic3DFleet(
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.36,
-    metalness: 0.42,
-    envMapIntensity: 0.85,
+    roughness: 0.22,
+    metalness: 0.58,
+    envMapIntensity: 1.35,
   });
 
   const sedanMesh = new THREE.InstancedMesh(sedanGeo, mat, Math.max(1, sedanCount));

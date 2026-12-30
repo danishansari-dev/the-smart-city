@@ -65,10 +65,10 @@ describe('PR #20 · Full-City Braking & GTA [F] Enter/Exit Vehicle', () => {
     expect(describePaintColor(0x10b981)).toBe('Green');
     expect(describePaintColor(undefined)).toBe('');
 
-    // City sedan palette wraps deterministically & never returns undefined
-    expect(getSedanPaintHex(0)).toBe(0xe2e8f0);
-    expect(getSedanPaintHex(3)).toBe(0x991b1b);
-    expect(getSedanPaintHex(7)).toBe(getSedanPaintHex(0));
+    // City sedan palette wraps deterministically & uses vibrant Vice City colors
+    expect(getSedanPaintHex(0)).toBe(0xfb4f78); // Miami Coral
+    expect(getSedanPaintHex(1)).toBe(0x06d6d6); // Electric Aqua
+    expect(getSedanPaintHex(12)).toBe(getSedanPaintHex(0));
 
     // A sedan 3.2 m away beats a 10 m bus 5.0 m away despite the bus's longer half-length
     const dSedan = computeEnterableDistance(0, 0, 3.2, 0, 2.15);

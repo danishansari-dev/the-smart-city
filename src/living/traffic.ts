@@ -6,6 +6,7 @@ import { playCarHorn } from '../audio/soundEngine';
 import { fxDummy, npcs } from './npcs';
 import { type VehicleLightConfig, type VehicleLightRig, createVehicleLightRig } from './vehicleLights';
 import { instantiateVehicleModel, loadVehicleGlb } from './vehicleModels';
+import { getVehicleSkin } from './vehicleSkins';
 import { getSedanPaintHex } from './cityTraffic3D';
 import type { DriveVehicleKind, DriveVisualDesc, DriveVisualKind } from '../physics/driveMode';
 import {
@@ -36,7 +37,7 @@ export interface EnterableVehicle {
   label: string;
   driveKind: DriveVehicleKind;
   visual: DriveVisualDesc;
-  customGlb?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
+  customGlb?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'sport_bike';
   worldX: number;
   worldZ: number;
   yaw: number;
@@ -120,13 +121,13 @@ export function findNearestEnterableVehicle(
     const d = computeEnterableDistance(playerX, playerZ, cx, cz, c.halfLen);
     if (d < bestDist) {
       bestDist = d;
-      const customGlb = (c as any).customGlb as 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | undefined;
+      const customGlb = (c as any).customGlb as 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'sport_bike' | undefined;
       const vKind = (c.vehicleKind ?? customGlb ?? (c.hornProfile === 'auto' ? 'auto' : c.hornProfile === 'bus' ? 'bus' : c.hornProfile === 'bike' ? 'bike' : 'hero_blender')) as DriveVisualKind;
       const driveKind: DriveVehicleKind = vKind === 'auto' || vKind === 'auto_rickshaw'
         ? 'auto'
         : vKind === 'bus'
           ? 'bus'
-          : vKind === 'bike'
+          : vKind === 'bike' || vKind === 'sport_bike'
             ? 'bike'
             : 'suv';
       const colorWord = describePaintColor(c.paintHex);
@@ -138,8 +139,8 @@ export function findNearestEnterableVehicle(
             ? 'Auto-Rickshaw'
             : vKind === 'bus'
               ? 'City Bus'
-              : vKind === 'bike'
-                ? 'Bike'
+              : vKind === 'bike' || vKind === 'sport_bike'
+                ? 'Sport Bike'
                 : vKind === 'suv'
                   ? 'SUV'
                   : 'Sedan';
@@ -155,6 +156,7 @@ export function findNearestEnterableVehicle(
           visualKind: vKind,
           label,
           paintHex: c.paintHex,
+          skinId: c.skinId,
           cloneSource: vKind === 'hero_blender' ? c.group : undefined,
           cloneDir: c.dir,
           halfLen: c.halfLen,
@@ -230,37 +232,47 @@ function ensureLightRig(): VehicleLightRig {
 }
 
 /**
- * Lazily upgrades select NH-48 traffic slots with CC-BY 4.0 Meshopt PBR coupes
- * (sports_coupe.glb & concept_coupe.glb) while preserving procedural traffic fallback.
+ * Lazily upgrades NH-48 showcase traffic with vibrant Vice City clearcoat GLBs
+ * (`sports_coupe`, `concept_coupe`, `auto_rickshaw`, and sculpted Blender `sport_bike`).
  */
 export async function initRealisticTrafficModels(): Promise<void> {
   if (_modelsStarted) return;
   _modelsStarted = true;
-  const [sportsTpl, conceptTpl, autoTpl] = await Promise.all([
+  const [sportsTpl, conceptTpl, autoTpl, bikeTpl] = await Promise.all([
     loadVehicleGlb('sports_coupe'),
     loadVehicleGlb('concept_coupe'),
     loadVehicleGlb('auto_rickshaw'),
+    loadVehicleGlb('sport_bike'),
   ]);
   const slots: Array<{
     tpl: THREE.Object3D | null;
-    kind: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
+    kind: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'sport_bike';
     x: number;
     laneZ: number;
     dir: number;
-    paint?: number;
+    skinId?: string;
   }> = [
-    { tpl: sportsTpl, kind: 'sports_coupe', x: -30, laneZ: 35.8, dir: 1, paint: 0xb91c1c },
-    { tpl: conceptTpl, kind: 'concept_coupe', x: 44, laneZ: 22.5, dir: -1, paint: 0x1e3a8a },
-    { tpl: conceptTpl, kind: 'concept_coupe', x: -8, laneZ: 39.5, dir: 1, paint: 0xcbd5e1 },
+    { tpl: sportsTpl, kind: 'sports_coupe', x: -30, laneZ: 35.8, dir: 1, skinId: 'miami_coral' },
+    { tpl: conceptTpl, kind: 'concept_coupe', x: 44, laneZ: 22.5, dir: -1, skinId: 'vice_aqua' },
+    { tpl: conceptTpl, kind: 'concept_coupe', x: -8, laneZ: 39.5, dir: 1, skinId: 'canary_yellow' },
     { tpl: autoTpl, kind: 'auto_rickshaw', x: 18, laneZ: 22.5, dir: -1 },
+    { tpl: bikeTpl, kind: 'sport_bike', x: -16, laneZ: 22.5, dir: -1, skinId: 'miami_coral' },
+    { tpl: bikeTpl, kind: 'sport_bike', x: 64, laneZ: 35.8, dir: 1, skinId: 'vice_aqua' },
+    { tpl: bikeTpl, kind: 'sport_bike', x: -4, laneZ: 39.5, dir: 1, skinId: 'cobalt_stripe' },
   ];
   for (const s of slots) {
     if (!s.tpl) continue;
     const clash = carGroups.some(
-      (ex) => Math.abs(ex.laneZ - s.laneZ) < 1.5 && Math.abs((ex.homeX + ex.group.position.x) - s.x) < 11.5,
+      (ex) => Math.abs(ex.laneZ - s.laneZ) < 1.5 && Math.abs((ex.homeX + ex.group.position.x) - s.x) < 10.0,
     );
     if (clash) continue;
-    const prep = instantiateVehicleModel(s.kind, s.tpl, s.paint);
+    const skin = s.skinId ? getVehicleSkin(s.skinId) : undefined;
+    const prep = instantiateVehicleModel(
+      s.kind,
+      s.tpl,
+      skin?.hex,
+      skin && s.kind !== 'sport_bike' ? skin : undefined,
+    );
     // Vehicle GLB nose is +Z; orient +X (dir=1) or -X (dir=-1)
     prep.root.rotation.y = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     const wrapper = new THREE.Group();
@@ -270,8 +282,8 @@ export async function initRealisticTrafficModels(): Promise<void> {
     carGroups.push({
       group: wrapper,
       dir: s.dir,
-      baseSpeed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8),
-      speed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8),
+      baseSpeed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'sport_bike' ? 16.8 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8)),
+      speed: s.kind === 'sports_coupe' ? 18.5 : (s.kind === 'sport_bike' ? 16.8 : (s.kind === 'auto_rickshaw' ? 9.5 : 15.8)),
       laneZ: s.laneZ,
       homeX: s.x,
       halfLen: prep.halfLen,
@@ -279,14 +291,16 @@ export async function initRealisticTrafficModels(): Promise<void> {
       headMeshes: prep.headMeshes,
       tailMeshes: prep.tailMeshes,
       wheelMeshes: [],
+      glbWheelNodes: prep.wheelNodes,
       blockedTimer: 0,
       hornCooldown: 0,
       blockedByPlayer: false,
       localFwd: true,
-      hornProfile: s.kind === 'auto_rickshaw' ? 'auto' : 'car',
+      hornProfile: s.kind === 'auto_rickshaw' ? 'auto' : (s.kind === 'sport_bike' ? 'bike' : 'car'),
       customGlb: s.kind,
       vehicleKind: s.kind,
-      paintHex: s.paint,
+      paintHex: skin?.hex,
+      skinId: skin?.id,
     } as any);
   }
 }
@@ -412,9 +426,14 @@ export function updateTrafficAndStreams(
         }
       });
     }
-    // Exact axle spin: Blender rotated Car_N_Wheel +90 deg X so cylinder axle is local Y (zero sideways tilt!)
+    // Exact axle spin for both Blender procedural cars (local Y) and GLB cars/bikes (local X!)
+    const dDist = c.localFwd ? c.speed * dt : c.dir * c.speed * dt;
+    if (c.glbWheelNodes && c.glbWheelNodes.length > 0) {
+      for (const gw of c.glbWheelNodes) {
+        gw.node.rotateX(dDist / Math.max(0.22, gw.radius));
+      }
+    }
     if (c.wheelMeshes) {
-      const dDist = c.localFwd ? c.speed * dt : c.dir * c.speed * dt;
       for (const wm of c.wheelMeshes) {
         wm.mesh.rotateY(-dDist / wm.radius);
       }
