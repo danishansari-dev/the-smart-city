@@ -25,7 +25,8 @@ scene.fog = new THREE.FogExp2(0x7c7482, 0.0020);
 scene.add(metroGroup);
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Cap DPR at 1.5x to cut HiDPI fillrate by ~44% vs 2x with minimal perceived sharpness loss
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -43,7 +44,13 @@ scene.environmentIntensity = 0.72;
 // Subtle filmic bloom (keeps glowing neon crowns crisp without blowing out lobbies or canopy!)
 export const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-export const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.30, 0.94);
+// Half-res bloom cuts soft-blur GPU fillrate by ~75% with virtually identical glow quality
+export const bloom = new UnrealBloomPass(
+  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
+  0.12,
+  0.30,
+  0.94,
+);
 composer.addPass(bloom);
 
 // Dynamic sky dome shader supporting Day / Sunset / Night
