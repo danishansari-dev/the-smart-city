@@ -407,6 +407,27 @@ def main() -> int:
                 errors.append(f"assets/avatars/{ap.name}: missing EXT_meshopt_compression")
             print(f"  OK assets/avatars/{ap.name}: {len(a_raw)/1024:.1f} KB | skins={len(agltf.get('skins', []))} | anims={len(agltf.get('animations', []))}")
 
+    # Validate giant brushed-silver Zeppelin GLB & ad banner JSON (PR #18)
+    zep_path = root / "assets" / "zeppelin_blimp.glb"
+    if zep_path.exists():
+        z_raw = zep_path.read_bytes()
+        if len(z_raw) > 350 * 1024:
+            errors.append(f"assets/zeppelin_blimp.glb: size {len(z_raw)/1024:.1f} KB exceeds 350 KB cap")
+        zjlen = struct.unpack("<I", z_raw[12:16])[0]
+        zgltf = json.loads(z_raw[20 : 20 + zjlen].decode("utf-8"))
+        znodes = {n.get("name", "") for n in zgltf.get("nodes", [])}
+        for req in ("Hull_Envelope", "Banner_Cloth", "Prop_L", "Prop_R", "Spreader_Bar"):
+            if req not in znodes:
+                errors.append(f"assets/zeppelin_blimp.glb: missing node {req}")
+        print(f"  OK assets/zeppelin_blimp.glb: {len(z_raw)/1024:.1f} KB | nodes={len(znodes)}")
+    zads_path = root / "data" / "zeppelin_ads.json"
+    if zads_path.exists():
+        zads = json.loads(zads_path.read_text(encoding="utf-8"))
+        if not isinstance(zads.get("banners"), list) or len(zads["banners"]) < 2:
+            errors.append("data/zeppelin_ads.json: expected >= 2 banners")
+        else:
+            print(f"  OK data/zeppelin_ads.json: {len(zads['banners'])} ad slots")
+
     if errors:
         print("\nVALIDATION FAILED:")
         for e in errors:

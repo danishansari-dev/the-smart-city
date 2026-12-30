@@ -14,6 +14,7 @@ import {
 import './scene/storefronts';
 import { initHeroLoader } from './scene/heroLoader';
 import { initRealisticTrafficModels, updateTrafficAndStreams } from './living/traffic';
+import { initSilverZeppelins, updateSilverZeppelins } from './living/zeppelinAds';
 import {
   audioCtx, playCarHorn, playDriveImpact, playFootstep, playLandingThud, playMetroChime, sfxState, updateDriveAudio,
 } from './audio/soundEngine';
@@ -33,7 +34,7 @@ import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
-  btnDriveHud, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
+  btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
 } from './ui/hud';
 
 // Main animation loop
@@ -88,7 +89,10 @@ function animate() {
   const dt = Math.min(runtime.clock.getDelta(), 0.05);
   if (dt > 0) smoothedFps = smoothedFps === 0 ? 1 / dt : smoothedFps * 0.92 + (1 / dt) * 0.08;
 
-  if (state.driveMode) {
+  let cruiseVehLight = null;
+  if (cruiseCtrl.active) {
+    cruiseVehLight = cruiseCtrl.update(dt, camera);
+  } else if (state.driveMode) {
     const throttle = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
     const steer = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
     const handbrake = !!keys['Space'];
@@ -469,6 +473,7 @@ function animate() {
   blimp.position.y = 108 + Math.sin(runtime.clock.elapsedTime * 0.6) * 2.2;
   bannerTex.offset.x = (runtime.clock.elapsedTime * 0.14) % 1;
   if (blimp.position.x > 165) blimp.position.x = -165;
+  updateSilverZeppelins(dt, runtime.clock.elapsedTime, timeOrder[runtime.timeIdx]);
 
   livingState.uTime.value = runtime.clock.elapsedTime;
 
@@ -786,7 +791,7 @@ function animate() {
         singleLamp: driveCtrl.getKind() === 'auto',
       }
     : null;
-  updateTrafficAndStreams(dt, nowT, playerVehLight);
+  updateTrafficAndStreams(dt, nowT, cruiseVehLight ?? playerVehLight);
   updateGisSignals(nowT);
   // (D3) Dynamic Web Audio Ambient & SFX bus modulation
   if (sfxState.enabled && sfxState.gain && audioCtx && audioCtx.state === 'running') {
@@ -828,11 +833,13 @@ function animate() {
     camera.near = wantNear;
     camera.updateProjectionMatrix();
   }
-  zoneEl.textContent = state.planeMode
+  zoneEl.textContent = cruiseCtrl.active
+    ? `✨ Vibe Ride · ${cruiseCtrl.preset === 'zeppelin' ? 'Silver Zeppelin Sky Orbit' : 'NH-48 Sports Coupe Cruise'}`
+    : (state.planeMode
     ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m${keys['Space'] ? ' · Stopped' : ''}`
     : (state.driveMode
       ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
-      : detectZone(state.pos.x, state.pos.z));
+      : detectZone(state.pos.x, state.pos.z)));
   drawMinimap();
   if (ENABLE_DEBUG) renderer.info.reset();
   composer.render();
@@ -855,4 +862,5 @@ initYukaCrowd(npcs, tableColliders);
 void initHumanRigs();
 void initRocketboxHumans();
 void initRealisticTrafficModels();
+void initSilverZeppelins(scene, blimp);
 animate();

@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "note": "Community-editable vertical hanging billboards suspended beneath the giant brushed-silver Zeppelins over DLF CyberHub & Gurugram. Zero external trademarks; rendered procedurally onto 1024x1792 woven fabric CanvasTextures.",
+  "banners": [
+    {
+      "id": "cyberhub_skyline",
+      "kicker": "GURUGRAM · HARYANA",
+      "title": "DLF\nCYBER\nHUB",
+      "subtitle": "DINING · PLAZA · CULTURE",
+      "footer": "OPEN AIR · SECTOR 24",
+      "bgTop": "#0f172a",
+      "bgBot": "#1e293b",
+      "accent": "#f59e0b",
+      "ink": "#f8fafc",
+      "motif": "diamond"
+    },
+    {
+      "id": "smart_city_open",
+      "kicker": "OPEN SOURCE · MIT",
+      "title": "THE\nSMART\nCITY",
+      "subtitle": "12 KM² DIGITAL TWIN",
+      "footer": "CONTRIBUTE ON GITHUB",
+      "bgTop": "#0b2239",
+      "bgBot": "#082f49",
+      "accent": "#38bdf8",
+      "ink": "#f8fafc",
+      "motif": "grid"
+    },
+    {
+      "id": "rapid_metro_ad",
+      "kicker": "CONNECTING GURUGRAM",
+      "title": "RAPID\nMETRO\nLINE",
+      "subtitle": "CYBER CITY · MOULSARI AVE",
+      "footer": "PHASE 2 & 3 LOOP",
+      "bgTop": "#102a22",
+      "bgBot": "#064e3b",
+      "accent": "#34d399",
+      "ink": "#ecfdf5",
+      "motif": "stripes"
+    },
+    {
+      "id": "community_sponsor",
+      "kicker": "SKY BILLBOARD SLOT",
+      "title": "YOUR\nBRAND\nHERE",
+      "subtitle": "FEATURE YOUR AD IN THE SKY",
+      "footer": "EDIT data/zeppelin_ads.json",
+      "bgTop": "#2e101c",
+      "bgBot": "#4c0519",
+      "accent": "#fb7185",
+      "ink": "#fff1f2",
+      "motif": "frame"
+    }
+  ]
+}

@@ -10,10 +10,62 @@ import { resolveCollisions } from '../player/walkController';
 import { GTA_MOVE } from '../player/cameraController';
 import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
 import { DriveModeController } from '../physics/driveMode';
+import { CRUISE_ANGLE_LABELS, CruiseModeController } from '../player/cruiseMode';
 
 export const driveCtrl = new DriveModeController(scene);
+export const cruiseCtrl = new CruiseModeController(scene);
 export const btnDrive = document.getElementById('btn-drive')!;
 export const btnDriveHud = document.getElementById('btn-drive-hud')!;
+export const btnCruise = document.getElementById('btn-cruise')!;
+export const btnCruiseHud = document.getElementById('btn-cruise-hud')!;
+
+export function syncCruiseHudLabel() {
+  if (!btnCruiseHud) return;
+  btnCruiseHud.textContent = cruiseCtrl.preset === 'zeppelin'
+    ? 'Zeppelin · Orbit'
+    : `Coupe · ${CRUISE_ANGLE_LABELS[cruiseCtrl.angle]}`;
+}
+
+export async function toggleCruiseMode(forceOff = false) {
+  const wantOn = forceOff ? false : !cruiseCtrl.active;
+  if (!wantOn) {
+    await cruiseCtrl.setActive(false);
+    btnCruise?.classList.remove('primary');
+    btnCruise.textContent = '✨ Vibe Ride';
+    if (btnCruiseHud) btnCruiseHud.style.display = 'none';
+    player.root.visible = !state.firstPerson && !state.driveMode && !state.planeMode;
+    renderControlsBar();
+    return;
+  }
+  if (state.planeMode) togglePlaneMode();
+  if (state.driveMode) await toggleDriveMode();
+  player.root.visible = false;
+  plane.root.visible = false;
+  await cruiseCtrl.setActive(true, 'coupe');
+  btnCruise?.classList.add('primary');
+  btnCruise.textContent = '🚶 Exit Ride';
+  if (btnCruiseHud) btnCruiseHud.style.display = 'inline-block';
+  syncCruiseHudLabel();
+  zoneDot.style.background = '#f43f5e';
+  zoneDot.style.boxShadow = '0 0 10px #f43f5e';
+  renderControlsBar();
+}
+btnCruise?.addEventListener('click', (e) => {
+  void toggleCruiseMode();
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
+btnCruiseHud?.addEventListener('click', (e) => {
+  if (cruiseCtrl.preset === 'zeppelin') {
+    cruiseCtrl.togglePreset();
+    cruiseCtrl.angle = 0;
+  } else if (cruiseCtrl.angle === 2) {
+    cruiseCtrl.togglePreset();
+  } else {
+    cruiseCtrl.cycleAngle();
+  }
+  syncCruiseHudLabel();
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
 
 export const btnPlane = document.getElementById('btn-plane')!;
 const controlsBar = document.getElementById('controls-bar')!;
@@ -35,7 +87,9 @@ if (window.ResizeObserver && hudBottomEl) {
 }
 
 export function renderControlsBar() {
-  if (state.planeMode) {
+  if (cruiseCtrl.active) {
+    controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
+  } else if (state.planeMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
   } else if (state.driveMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span><span><kbd>V</kbd> Walk</span>';
@@ -121,7 +175,9 @@ export function togglePlaneMode() {
     btnDriveHud.style.display = 'none';
   }
   state.planeMode = !state.planeMode;
-  if (state.planeMode) {
+  if (cruiseCtrl.active) {
+    controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
+  } else if (state.planeMode) {
     player.root.visible = false;
     plane.root.visible = !state.firstPerson;
     // Take off smoothly right above CyberHub overlooking Gateway Tower & NH-48!
@@ -239,7 +295,9 @@ mmCanvas.addEventListener('click', (e) => {
   const ny = (e.clientY - rect.top) / rect.height;
   const wx = THREE.MathUtils.clamp(nx * 220 - 110, -105, 105);
   const wz = THREE.MathUtils.clamp(ny * 165 - 95, -88, 60);
-  if (state.planeMode) {
+  if (cruiseCtrl.active) {
+    controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
+  } else if (state.planeMode) {
     state.pos.set(wx, Math.max(46, state.pos.y), wz);
   } else {
     const [sx, sz] = resolveCollisions(wx, wz, 0.24, 0.5);
@@ -298,6 +356,20 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     e.preventDefault();
   }
   keys[e.code] = true;
+  if (e.code === 'KeyB') void toggleCruiseMode();
+  if (e.code === 'Tab' && cruiseCtrl.active) {
+    e.preventDefault();
+    if (cruiseCtrl.preset === 'zeppelin') {
+      cruiseCtrl.togglePreset();
+      cruiseCtrl.angle = 0;
+    } else if (cruiseCtrl.angle === 2) {
+      cruiseCtrl.togglePreset();
+    } else {
+      cruiseCtrl.cycleAngle();
+    }
+    syncCruiseHudLabel();
+  }
+  if (e.code === 'Escape' && cruiseCtrl.active) void toggleCruiseMode(true);
   if (e.code === 'KeyV' && !state.planeMode) void toggleDriveMode();
   if (e.code === 'KeyC' && !state.planeMode) toggleCameraMode();
   if (e.code === 'KeyP') togglePlaneMode();
@@ -350,7 +422,9 @@ btnTime?.addEventListener('click', () => {
 export const btnCam = document.getElementById('btn-cam')!;
 export function toggleCameraMode() {
   state.firstPerson = !state.firstPerson;
-  if (state.planeMode) {
+  if (cruiseCtrl.active) {
+    controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
+  } else if (state.planeMode) {
     plane.root.visible = !state.firstPerson;
     player.root.visible = false;
   } else if (state.driveMode) {
