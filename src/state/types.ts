@@ -144,6 +144,8 @@ export interface GisState {
   root: THREE.Group | null;
   loader: any;
   tiles: any[];
+  metaByTile: Map<string, any[]>;
+  buildingMeshes: THREE.Mesh[];
   inFlight: number;
   lastTick: number;
   l1Count: number;

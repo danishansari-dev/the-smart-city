@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import {
-  clickableMeshes, gisLandmarkProxies, runtime, state, teleports,
+  clickableMeshes, gisLandmarkProxies, gisState, runtime, state, teleports,
 } from '../state/appState';
 import { camera, renderer } from '../scene/renderer';
 import { player } from '../living/npcs';
 import { plane } from '../player/planeController';
 import { togglePlaneMode } from '../ui/hud';
 import { PLANE_FLIGHT } from '../player/planeFlightMath';
+import {
+  type BuildingMetaRow,
+  GURUGRAM_STYLE_LABELS,
+  formatHeightSource,
+  normalizeFeatureId,
+} from './buildingMeta';
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
@@ -195,7 +201,105 @@ export function flyToLandmark(fly: any) {
   state.velZ = 0;
   runtime.snapCamNextFrame = true;
 }
-document.getElementById('info-close')!.addEventListener('click', (e) => { infoCard.classList.remove('open'); (e.currentTarget as HTMLElement | null)?.blur(); });
+let highlightBox: THREE.LineSegments | null = null;
+
+/**
+ * Displays a crisp glowing cyan wireframe box around the inspected/searched GIS building
+ * so users immediately spot the exact selected structure from street or sky view.
+ */
+export function highlightGisBuilding(
+  tileId: string,
+  row: BuildingMetaRow,
+): { centerWorld: THREE.Vector3; lookLocal: THREE.Vector3 } | null {
+  if (!gisState.root) return null;
+  const tile = gisState.tiles.find((t: any) => t.id === tileId);
+  if (!tile) return null;
+
+  if (!highlightBox) {
+    const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: true,
+      toneMapped: false,
+    });
+    highlightBox = new THREE.LineSegments(geo, mat);
+    highlightBox.name = 'GIS_BuildingHighlight';
+    highlightBox.renderOrder = 10;
+    gisState.root.add(highlightBox);
+  }
+
+  const lx = tile.dx + row.c[0];
+  const ly = row.c[1];
+  const lz = -tile.dy + row.c[2];
+  highlightBox.position.set(lx, ly, lz);
+  highlightBox.scale.set(
+    Math.max(2, row.half[0] * 2 + 1.4),
+    Math.max(2, row.half[1] * 2 + 1.4),
+    Math.max(2, row.half[2] * 2 + 1.4),
+  );
+  highlightBox.visible = true;
+
+  const lookLocal = new THREE.Vector3(lx, Math.max(6, row.h * 0.55), lz);
+  const centerWorld = lookLocal.clone().applyMatrix4(gisState.root.matrixWorld);
+  return { centerWorld, lookLocal };
+}
+
+/**
+ * Clears any active 3D building selection wireframe highlight.
+ */
+export function clearBuildingHighlight(): void {
+  if (highlightBox) highlightBox.visible = false;
+}
+
+/**
+ * Opens the building inspector drawer for a specific tile feature row and highlights it in 3D.
+ */
+export function openGisBuildingCard(tileId: string, fid: number, row: BuildingMetaRow): void {
+  const styleLabel = GURUGRAM_STYLE_LABELS[row.s] || 'Building';
+  const pos = highlightGisBuilding(tileId, row);
+  let flyTarget: any = null;
+  if (pos && gisState.root) {
+    const dist = Math.max(58, Math.max(row.half[0], row.half[2]) * 2.4 + 34);
+    const camLocal = pos.lookLocal.clone().add(new THREE.Vector3(dist * 0.72, Math.max(28, row.h * 0.75), dist * 0.72));
+    flyTarget = {
+      camPos: camLocal.applyMatrix4(gisState.root.matrixWorld),
+      lookAt: pos.centerWorld,
+      signPos: null,
+      signFwd: null,
+      viewDist: dist,
+    };
+  }
+  openInfoCard({
+    title: row.n || `${styleLabel} · #${fid}`,
+    sub: `${styleLabel} · ${tileId}`,
+    meta: [
+      `${row.h.toFixed(1)} m (${formatHeightSource(row.hs)})`,
+      `${row.f} ${row.f === 1 ? 'floor' : 'floors'}`,
+      `${Math.round(row.a).toLocaleString()} m²`,
+    ],
+    desc: row.n
+      ? `Real-world building in the 12 km² Gurugram digital twin corridor (style zone: ${styleLabel}).`
+      : `Extruded Overture/OSM building footprint classified under Gurugram's ${styleLabel} architectural zone.`,
+    secLabel: 'Feature Identity (Step 1)',
+    tenants: [
+      `GERS: ${row.gers.slice(0, 18)}…`,
+      `FID: ${fid}`,
+      `Tile: ${tileId}`,
+      ...(row.cls ? [`Class: ${row.cls}`] : []),
+      `Height: ${row.hs}`,
+    ],
+    note: 'ODbL 1.0 · OpenStreetMap · Overture Maps Foundation · Google Open Buildings 2.5D (2023)',
+    fly: flyTarget,
+  });
+}
+
+document.getElementById('info-close')!.addEventListener('click', (e) => {
+  infoCard.classList.remove('open');
+  clearBuildingHighlight();
+  (e.currentTarget as HTMLElement | null)?.blur();
+});
 infoVisitBtn.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement | null)?.blur();
   if (activeFlyTarget) { flyToLandmark(activeFlyTarget); return; }
@@ -258,7 +362,28 @@ window.addEventListener('mouseup', (e) => {
         if (d < bestDist) { bestDist = d; bestInfo = px.info; }
       }
     }
-    if (bestInfo) openInfoCard(bestInfo);
+    if (bestInfo) {
+      clearBuildingHighlight();
+      openInfoCard(bestInfo);
+    } else if (gisState.buildingMeshes.length > 0) {
+      // Step 1: Raycast any of the 11,533 streamed GIS buildings via _feature_id_0!
+      const bHits = raycaster.intersectObjects(gisState.buildingMeshes, false);
+      for (const bh of bHits) {
+        if (!bh.face) continue;
+        const mesh = bh.object as THREE.Mesh;
+        const tileId = mesh.userData?.tileId as string | undefined;
+        if (!tileId) continue;
+        const attr = mesh.geometry.getAttribute('_feature_id_0') || mesh.geometry.getAttribute('_FEATURE_ID_0');
+        if (!attr) continue;
+        const fid = normalizeFeatureId(attr.getX(bh.face.a));
+        if (fid < 0) continue;
+        const row = gisState.metaByTile.get(tileId)?.[fid];
+        if (row) {
+          openGisBuildingCard(tileId, fid, row);
+          break;
+        }
+      }
+    }
   }
   runtime.dragging = false;
 });

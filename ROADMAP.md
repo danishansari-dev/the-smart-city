@@ -61,6 +61,22 @@ Our goal is to build the most **visually faithful, open-source 3D street & sky e
 
 > **Source restriction:** Do **not** trace or extract data from Google Street View, Google Earth, or Google 3D Tiles — their terms prohibit creating an open dataset from them.
 
+#### Prioritized 5-Step Architecture Blueprint (Claude Sonnet 5.6 Max · 12 km² Frozen)
+1. **Step 1 — Stable Per-Building Feature IDs & Perf HUD:**
+   - Bake float vertex attribute `_FEATURE_ID_0` (`0..N-1` per tile; `-1` for roads/parks/viaducts/LED accents) into both LOD1 & LOD2 GLBs via headless Blender 5.3.1 (preserved through `gltf-transform dedup` + `meshopt`, loaded as `_feature_id_0` in Three.js `0.169`).
+   - Emit compact `tiles/meta/{tile}.json` keyed by `fid` with `gers` (Overture GERS UUID), `s` (style 0..4), `h`, `hs`, `f` (floors), `a`, `c`, `half`, `n`, `cls`.
+   - Click any of the 11,533 GIS buildings to highlight its 3D wireframe box and inspect real metadata + `"Fly Over"`.
+   - Performance targets (desktop 60 FPS / phone 30 FPS): `≤ 300 / 150` draw calls, `≤ 1.5M / 500k` tris in view, `≤ 256 / 128 MB` GPU textures, `≤ 10 / 6 MB` initial load.
+2. **Step 2 — Instant Client-Side Search & Fly-To (`MiniSearch`):**
+   - Generate compact `data/search.json` joining landmarks + named buildings + Rapid Metro stations + major roads + curated spots (`< 300 KB` gzipped).
+   - Fuzzy prefix search bar (`/` shortcut or map search button), 3D highlight box, and road-side `"Fly Over"` approach.
+3. **Step 3 — Gurugram 5-Style Facade Shader, Props & Lighting:**
+   - 5 style zones (`0: Glass Office`, `1: Retail & Mall`, `2: Builder Floor`, `3: Urban Village`, `4: Industrial`) driven by world-meter wall UVs, procedural facade + interior-mapping glass shader (fake parallax rooms, zero extra triangles), random lit night windows, and instanced rooftop water tanks / AC units (`< 200 m`).
+4. **Step 4 — Cloudflare R2 Streaming Prep (Unfreeze Gate):**
+   - Versioned immutable paths, custom-domain cache rules (including JSON), lower LODs, and floating origin before expanding beyond 12 km² into Delhi / Noida (Rapier JS uses 32-bit floats).
+5. **Step 5 — Ongoing Heroes, Road Dressing, Traffic & Audio Polish:**
+   - 10–15 hand-modeled hero landmarks (hiding underlying footprints via `hero_exclusion_mask.geojson`), richer street furniture, vehicles, and ambient sound.
+
 #### Recommended 6-Step Tile Pipeline
 1. **Ingest:** Download building footprints via Overture (`overturemaps download --bbox=76.65,28.20,77.35,28.89 -f geoparquet --type=building -o buildings.parquet`).
 2. **Clean & Tile:** Use GeoPandas or DuckDB, reproject to UTM 43N (`EPSG:32643`), cut into `1km × 1km` tiles, and assign each building to one tile by centroid.

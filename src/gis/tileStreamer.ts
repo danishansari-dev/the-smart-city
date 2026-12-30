@@ -15,13 +15,39 @@ import {
 import { flyToLandmark, openInfoCard } from './landmarks';
 import { initGisTrafficStreams } from './gisTraffic';
 import { initGisRoadDetails } from './gisRoads';
+import { isGisBuildingMaterial } from './buildingMeta';
 
 const gisTmpCam = new THREE.Vector3();
+const metaInFlight = new Set<string>();
+
+/**
+ * Lazy-loads compact per-tile building metadata (`meta/{tileId}.json`) once per tile
+ * so raycasting `_feature_id_0` reveals real GERS ID, name, style zone, floors, and height provenance.
+ */
+function ensureTileMeta(tileId: string): void {
+  if (gisState.metaByTile.has(tileId) || metaInFlight.has(tileId)) return;
+  metaInFlight.add(tileId);
+  fetch(`${TILE_BASE}meta/${tileId}.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rows) => {
+      if (Array.isArray(rows)) gisState.metaByTile.set(tileId, rows);
+    })
+    .catch((err) => {
+      console.warn('[GIS] Meta load skipped:', tileId, err);
+    })
+    .finally(() => {
+      metaInFlight.delete(tileId);
+    });
+}
 
 export function disposeTileGroup(grp: THREE.Object3D) {
   if (!grp) return;
   grp.traverse((obj: any) => {
     if (obj.isMesh) {
+      if (obj.userData?.isGisBuilding) {
+        const idx = gisState.buildingMeshes.indexOf(obj);
+        if (idx !== -1) gisState.buildingMeshes.splice(idx, 1);
+      }
       obj.geometry?.dispose?.();
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       mats.forEach((m: any) => { if (m && !m.userData?.sharedGis) m.dispose?.(); });
@@ -110,11 +136,17 @@ export function tickGisStreaming() {
             if (gisMats[origName]) {
               obj.material = gisMats[origName];
             }
+            if (isGisBuildingMaterial(origName)) {
+              obj.userData.tileId = tile.id;
+              obj.userData.isGisBuilding = true;
+              gisState.buildingMeshes.push(obj);
+            }
             obj.castShadow = false;
             obj.receiveShadow = false;
             obj.frustumCulled = true;
           }
         });
+        ensureTileMeta(tile.id);
         gisState.root!.add(grp);
         if (targetLod === 1) {
           if (tile.lod1Group) disposeTileGroup(tile.lod1Group);

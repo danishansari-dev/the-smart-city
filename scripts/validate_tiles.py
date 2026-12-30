@@ -19,7 +19,7 @@ import struct
 import sys
 from pathlib import Path
 
-REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0"}
+REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0", "_FEATURE_ID_0"}
 MAX_BYTES = 1000 * 1024  # Accommodates dense urban fabric (buildings + roads + parks + flyovers + metro)
 
 
@@ -427,6 +427,23 @@ def main() -> int:
             errors.append("data/zeppelin_ads.json: expected >= 2 banners")
         else:
             print(f"  OK data/zeppelin_ads.json: {len(zads['banners'])} ad slots")
+
+    # Validate per-tile feature metadata JSONs (Step 1: tiles/meta/{tile_id}.json indexed by _FEATURE_ID_0)
+    meta_dir = td / "meta"
+    if meta_dir.exists():
+        meta_files = sorted(meta_dir.glob("*.json"))
+        total_meta = 0
+        for mp in meta_files:
+            rows = json.loads(mp.read_text(encoding="utf-8"))
+            if not isinstance(rows, list) or len(rows) == 0:
+                errors.append(f"meta/{mp.name}: expected non-empty array")
+                continue
+            sample = rows[0]
+            for req in ("gers", "s", "h", "hs", "f", "a", "c", "half"):
+                if req not in sample:
+                    errors.append(f"meta/{mp.name}: row[0] missing field '{req}'")
+            total_meta += len(rows)
+        print(f"  OK tiles/meta/*.json: {len(meta_files)} tiles | buildings={total_meta}")
 
     if errors:
         print("\nVALIDATION FAILED:")

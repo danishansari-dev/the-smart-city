@@ -169,6 +169,8 @@ export const gisState: GisState = {
   root: null,
   loader: null,
   tiles: [],
+  metaByTile: new Map(),
+  buildingMeshes: [],
   inFlight: 0,
   lastTick: 0,
   l1Count: 0,
