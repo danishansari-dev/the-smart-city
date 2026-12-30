@@ -15,6 +15,7 @@ import { resolveBuildingInfo } from '../gis/landmarks';
 import { batchStaticMeshesByQuadrant } from './quadrantBatcher';
 import { createIndianVehicle } from '../living/vehicleKit';
 import { VEHICLE_SKINS, getPooledPaintMaterial } from '../living/vehicleSkins';
+import { buildCitySedanEntry } from '../living/cityTraffic3D';
 import { initGurugramLandmarks } from './gurugramLandmarks';
 
 export function initHeroLoader(): void {
@@ -218,65 +219,56 @@ loader.load(
     // Reparent train parts so we can animate them smoothly
     metroParts.forEach((m) => metroGroup.attach(m));
 
-    // Reparent each car into a movable group with world center & lane metadata for smart AI braking!
-    Object.entries(carBuckets).forEach(([id, parts], carIdx) => {
-      const g = new THREE.Group();
-      scene.add(g);
-      parts.forEach((p) => g.attach(p));
-      const box = new THREE.Box3().setFromObject(g);
+    // Replace legacy boxy cybercity.glb NH-48 lane cars with sleek ExtrudeGeometry GTA fastback sedans!
+    Object.entries(carBuckets).forEach(([, parts], carIdx) => {
+      const legacyGrp = new THREE.Group();
+      scene.add(legacyGrp);
+      parts.forEach((p) => { legacyGrp.attach(p); p.visible = false; });
+      const box = new THREE.Box3().setFromObject(legacyGrp);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
+      scene.remove(legacyGrp);
+
       // Blender Y = -22.5/-26.2 -> Three.js Z = +22.5/+26.2 (Westbound, -X)
       // Blender Y = -35.8/-39.5 -> Three.js Z = +35.8/+39.5 (Eastbound, +X)
       const dir = center.z < 31 ? -1 : 1;
       const baseSpeed = 11 + Math.random() * 6;
-      const headMeshes = parts.filter((p) => p.name.includes('_HL_'));
-      headMeshes.forEach((hm) => { if (hm.material) hm.material = (hm.material as THREE.Material).clone(); });
-      const tailMeshes = parts.filter((p) => p.name.includes('_TL_'));
-      tailMeshes.forEach((tm) => { if (tm.material) tm.material = (tm.material as THREE.Material).clone(); });
-      // Iteration 3: Night metallic paint & reflective cabin glass sheen so dark sedans catch rim highlights (0 extra calls)
-      parts.forEach((p: THREE.Mesh & { material: any }) => {
-        if (!p.isMesh || !p.material) return;
-        const pn = p.name;
-        if (pn.includes('_Wheel') || pn.includes('_HL_') || pn.includes('_TL_')) return;
-        const pm = p.material;
-        if (pn.includes('_Cabin') || pm.name === 'CarGlass') {
-          pm.roughness = 0.08;
-          pm.metalness = 0.12;
-          pm.envMapIntensity = 1.55;
-          pm.color.setHex(0x24384e);
-        } else if (pn.includes('_Lower') || pn.includes('_Roof')) {
-          // Replace flat monochrome Blender car paints with vibrant glossy Vice City clearcoat finishes!
-          const skin = VEHICLE_SKINS[carIdx % VEHICLE_SKINS.length];
-          p.material = getPooledPaintMaterial(skin, { useLiveryMap: false });
-        }
+      const skin = VEHICLE_SKINS[carIdx % VEHICLE_SKINS.length];
+      const sedan = buildCitySedanEntry(skin.hex);
+      // buildCitySedanEntry faces +X; rotate 180 deg Y for westbound (-X) traffic
+      const g = new THREE.Group();
+      g.position.set(center.x, 0, center.z);
+      if (dir < 0) sedan.group.rotation.y = Math.PI;
+      g.add(sedan.group);
+      scene.add(g);
+
+      const paintMat = getPooledPaintMaterial(skin, { useLiveryMap: false });
+      sedan.group.traverse((m) => {
+        const mesh = m as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mat = mesh.material as THREE.MeshPhysicalMaterial;
+        if (mat && 'clearcoat' in mat) mesh.material = paintMat;
       });
-      // Pivot-safe wheel spin setup: re-center each wheel geometry to its true hub origin once!
-      const wheelMeshes: Array<{ mesh: THREE.Mesh; radius: number }> = [];
-      parts.filter((p) => p.name.includes('_Wheel')).forEach((wm: THREE.Mesh) => {
-        if (!wm.geometry) return;
-        wm.geometry = wm.geometry.clone();
-        wm.geometry.computeBoundingBox();
-        const wb = wm.geometry.boundingBox!;
-        const wc = wb.getCenter(new THREE.Vector3());
-        if (wc.length() > 0.05) {
-          wm.geometry.translate(-wc.x, -wc.y, -wc.z);
-          wm.position.add(wc);
-        }
-        const radius = Math.max(0.28, (wb.max.z - wb.min.z) * 0.5);
-        wheelMeshes.push({ mesh: wm, radius });
-      });
-      // Extract the hero car's actual body paint hex so [F] entry spawns the exact same car color
-      const bodyPart = parts.find((p) => p.name.includes('_Lower')) ?? parts.find((p) => p.name.includes('_Roof'));
-      const bodyMat = bodyPart?.material as THREE.MeshStandardMaterial | undefined;
-      const paintHex = bodyMat?.color ? bodyMat.color.getHex() : undefined;
-      // Car_N_Wheel cylinder axle is local Y (rotated +90 deg X in Blender) -> rotateY spins upright with ZERO tilt!
+
       carGroups.push({
-        group: g, dir, baseSpeed, speed: baseSpeed,
-        laneZ: center.z, homeX: center.x, halfLen: size.x / 2, halfWid: size.z / 2,
-        headMeshes, tailMeshes, wheelMeshes, blockedTimer: 0, hornCooldown: 0, blockedByPlayer: false,
-        vehicleKind: 'hero_blender',
-        paintHex,
+        group: g,
+        dir,
+        baseSpeed,
+        speed: baseSpeed,
+        laneZ: center.z,
+        homeX: 0, // group.position.x already holds starting X
+        halfLen: Math.max(2.15, size.x / 2),
+        halfWid: Math.max(0.92, size.z / 2),
+        headMeshes: sedan.headMeshes,
+        tailMeshes: sedan.tailMeshes,
+        wheelMeshes: [],
+        blockedTimer: 0,
+        hornCooldown: 0,
+        blockedByPlayer: false,
+        localFwd: true,
+        vehicleKind: 'sedan',
+        paintHex: skin.hex,
+        skinId: skin.id,
       });
     });
 

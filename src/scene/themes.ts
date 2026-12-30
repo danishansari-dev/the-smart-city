@@ -132,6 +132,27 @@ export function paintSkyDisc(cfg: TimeModeConfig['disc']) {
 paintSkyDisc(TIME_MODES.sunset.disc);
 
 // Floating Atmospheric Dust / Firefly particles per theme
+// Soft glowing circular sprite texture (eliminates square pixel stars AND square sky dust!)
+function makeSoftStarTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.18, 'rgba(235,244,255,0.92)');
+  g.addColorStop(0.45, 'rgba(186,214,255,0.28)');
+  g.addColorStop(1.0, 'rgba(148,184,255,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const _softGlowDotTex = makeSoftStarTexture();
+
 export const dustCount = 260;
 export const dustGeo = new THREE.BufferGeometry();
 export const dustPos = new Float32Array(dustCount * 3);
@@ -141,7 +162,15 @@ for (let i = 0; i < dustCount; i++) {
   dustPos[i * 3 + 2] = (Math.random() - 0.5) * 180;
 }
 dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-const dustMat = new THREE.PointsMaterial({ color: 0xffc88a, size: 1.15, transparent: true, opacity: 0.55, depthWrite: false });
+const dustMat = new THREE.PointsMaterial({
+  map: _softGlowDotTex,
+  color: 0xffc88a,
+  size: 1.9,
+  transparent: true,
+  opacity: 0.48,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
 export const skyDust = new THREE.Points(dustGeo, dustMat);
 scene.add(skyDust);
 
@@ -241,17 +270,36 @@ scene.add(skyCraftGroup);
 
 // Atmospheric Starfield + Drifting Soft Clouds + Monsoon Rain streaks!
 const starGeo = new THREE.BufferGeometry();
-const starPos = new Float32Array(650 * 3);
-for (let i = 0; i < 650; i++) {
+const starCount = 720;
+const starPos = new Float32Array(starCount * 3);
+const starColors = new Float32Array(starCount * 3);
+const _stCol = new THREE.Color();
+for (let i = 0; i < starCount; i++) {
   const th = Math.random() * Math.PI * 2;
   const ph = Math.acos(0.18 + Math.random() * 0.82);
-  const r = 340 + Math.random() * 120;
+  const r = 380 + Math.random() * 120;
   starPos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
   starPos[i * 3 + 1] = Math.cos(ph) * r;
   starPos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
+  const temp = Math.random();
+  _stCol.setHex(temp < 0.25 ? 0xbfdbfe : (temp < 0.78 ? 0xf8fafc : 0xfef3c7));
+  const bright = 0.55 + Math.random() * 0.45;
+  starColors[i * 3] = _stCol.r * bright;
+  starColors[i * 3 + 1] = _stCol.g * bright;
+  starColors[i * 3 + 2] = _stCol.b * bright;
 }
 starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-export const starMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.6, transparent: true, opacity: 0.25, depthWrite: false });
+starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+export const starMat = new THREE.PointsMaterial({
+  map: _softGlowDotTex,
+  color: 0xffffff,
+  vertexColors: true,
+  size: 4.4,
+  transparent: true,
+  opacity: 0.25,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
 export const stars = new THREE.Points(starGeo, starMat);
 scene.add(stars);
 

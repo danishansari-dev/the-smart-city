@@ -224,8 +224,9 @@ export async function initSilverZeppelins(scene: THREE.Scene, oldBlimp: THREE.Ob
 
     const alumTex = makeBrushedAluminumTexture();
     const specs = [
-      { x: 0, y: 158, z: -38, rx: 145, rz: 48, speed: 0.032, phase: 0.2, adIdx: 0, scale: 1.0 },
-      { x: 185, y: 174, z: 120, rx: 165, rz: 65, speed: -0.025, phase: 2.8, adIdx: 1, scale: 0.92 },
+      // Elevated clear of DLF towers & CyberHub atrium roof (banner bottom hangs ~48 m below hull!)
+      { x: 10, y: 208, z: -78, rx: 165, rz: 62, speed: 0.030, phase: 0.4, adIdx: 0, scale: 1.0 },
+      { x: 205, y: 224, z: 120, rx: 175, rz: 70, speed: -0.024, phase: 2.8, adIdx: 1, scale: 0.92 },
     ];
 
     // Hide the older basic sphere blimp once the giant metallic Zeppelins mount cleanly!
