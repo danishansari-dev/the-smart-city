@@ -350,7 +350,7 @@ export class DriveModeController {
     y: number,
     z: number,
     yaw = Math.PI / 2,
-    customGlbOverride?: 'sports_coupe' | 'concept_coupe',
+    customGlbOverride?: 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw',
   ): void {
     if (!this.R || !this.world) return;
     this.activeKind = kind;
@@ -390,14 +390,18 @@ export class DriveModeController {
       this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
     });
 
-    // Upgrade player SUV visually with debadged CC-BY 4.0 sports_coupe.glb or concept_coupe.glb asynchronously
-    const wantGlb = customGlbOverride ?? (kind === 'suv' ? 'sports_coupe' : undefined);
+    // Upgrade player SUV with debadged CC-BY 4.0 sports/concept coupe & Auto with MIT Blender CNG auto-rickshaw GLB
+    const wantGlb = customGlbOverride ?? (kind === 'auto' ? 'auto_rickshaw' : 'sports_coupe');
     if (wantGlb) {
       const targetRoot = this.visualRoot;
       const fallbackGroup = entry.group;
       void loadVehicleGlb(wantGlb).then((tpl) => {
         if (!tpl || this.visualRoot !== targetRoot) return;
-        const prep = instantiateVehicleModel(wantGlb, tpl, wantGlb === 'concept_coupe' ? 0x1e3a8a : 0x0284c7);
+        const prep = instantiateVehicleModel(
+          wantGlb,
+          tpl,
+          wantGlb === 'concept_coupe' ? 0x1e3a8a : wantGlb === 'auto_rickshaw' ? undefined : 0x0284c7,
+        );
         prep.root.position.set(0, -0.52, 0);
         fallbackGroup.visible = false;
         targetRoot.add(prep.root);

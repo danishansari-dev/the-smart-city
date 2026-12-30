@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-export type LoadedVehicleKind = 'sports_coupe' | 'concept_coupe';
+export type LoadedVehicleKind = 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw';
 
 export interface PreparedVehicleModel {
   kind: LoadedVehicleKind;
@@ -21,6 +21,7 @@ const _modelCache = new Map<LoadedVehicleKind, Promise<THREE.Object3D | null>>()
 const VEHICLE_URLS: Record<LoadedVehicleKind, string> = {
   sports_coupe: './assets/vehicles/sports_coupe.glb',
   concept_coupe: './assets/vehicles/concept_coupe.glb',
+  auto_rickshaw: './assets/vehicles/auto_rickshaw.glb',
 };
 
 /**
@@ -75,13 +76,13 @@ export function instantiateVehicleModel(
   clone.traverse((obj) => {
     const nm = obj.name;
     if (
-      nm === 'wheel_fl' || nm === 'wheel_fr' || nm === 'wheel_rl' || nm === 'wheel_rr' ||
+      nm === 'wheel_f' || nm === 'wheel_fl' || nm === 'wheel_fr' || nm === 'wheel_rl' || nm === 'wheel_rr' ||
       nm === 'WheelFrontL' || nm === 'WheelFrontR' || nm === 'WheelRearL' || nm === 'WheelRearR'
     ) {
       wheelCandidates.push(obj);
       const wp = new THREE.Vector3();
       obj.getWorldPosition(wp);
-      if (nm.includes('_f') || nm.includes('Front')) { frontZ += wp.z; foundFront = true; }
+      if (nm === 'wheel_f' || nm.includes('_f') || nm.includes('Front')) { frontZ += wp.z; foundFront = true; }
       if (nm.includes('_r') || nm.includes('Rear')) { rearZ += wp.z; foundRear = true; }
     }
   });
@@ -123,6 +124,15 @@ export function instantiateVehicleModel(
         envMapIntensity: 1.45,
       });
       m.material = clonedMat;
+    } else if (mn.includes('body_green')) {
+      m.material = new THREE.MeshPhysicalMaterial({
+        color: mat.color.getHex(),
+        metalness: 0.25,
+        roughness: 0.24,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 1.25,
+      });
     } else if (mn.includes('glass') || on.includes('windshield') || on.includes('window')) {
       m.material = new THREE.MeshPhysicalMaterial({
         color: 0x0b1220,
