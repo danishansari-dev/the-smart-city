@@ -41,27 +41,27 @@ export function makeDualBeamAsphaltTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 256, 256);
 
-  // Near-bumper base wash
-  const base = ctx.createRadialGradient(128, 224, 6, 128, 128, 130);
-  base.addColorStop(0.0, 'rgba(255, 240, 210, 0.55)');
-  base.addColorStop(0.45, 'rgba(255, 218, 152, 0.22)');
-  base.addColorStop(1.0, 'rgba(255, 200, 120, 0.0)');
+  // Near-bumper base wash (tighter crisp xenon cutoff — zero milky fog cloud!)
+  const base = ctx.createRadialGradient(128, 240, 4, 128, 175, 92);
+  base.addColorStop(0.0, 'rgba(240, 249, 255, 0.72)');
+  base.addColorStop(0.42, 'rgba(226, 238, 255, 0.24)');
+  base.addColorStop(1.0, 'rgba(210, 228, 255, 0.0)');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Twin overlapping elliptical low-beam hotspots
-  for (const cx of [92, 164]) {
+  // Razor-sharp twin elliptical low-beam xenon hotspots anchored RIGHT AT THE BUMPER (y=248 -> far y=40)
+  for (const cx of [98, 158]) {
     ctx.save();
-    ctx.translate(cx, 150);
-    ctx.scale(0.68, 1.45);
-    const g = ctx.createRadialGradient(0, 48, 2, 0, 0, 66);
-    g.addColorStop(0.0, 'rgba(255, 250, 236, 0.92)');
-    g.addColorStop(0.32, 'rgba(255, 234, 188, 0.52)');
-    g.addColorStop(0.72, 'rgba(255, 206, 132, 0.16)');
-    g.addColorStop(1.0, 'rgba(255, 190, 110, 0.0)');
+    ctx.translate(cx, 170);
+    ctx.scale(0.46, 1.55);
+    const g = ctx.createRadialGradient(0, 52, 2, 0, 0, 62);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+    g.addColorStop(0.30, 'rgba(232, 244, 255, 0.56)');
+    g.addColorStop(0.70, 'rgba(210, 232, 255, 0.14)');
+    g.addColorStop(1.0, 'rgba(200, 224, 255, 0.0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, 0, 66, 0, Math.PI * 2);
+    ctx.arc(0, 0, 62, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -81,13 +81,16 @@ export function makeTailReflectionTexture(): THREE.CanvasTexture {
   c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
-  const g = ctx.createRadialGradient(64, 96, 4, 64, 72, 62);
-  g.addColorStop(0.0, 'rgba(255, 32, 22, 0.92)');
-  g.addColorStop(0.38, 'rgba(255, 20, 16, 0.44)');
-  g.addColorStop(0.76, 'rgba(210, 10, 12, 0.10)');
-  g.addColorStop(1.0, 'rgba(180, 0, 0, 0.0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
+  // Crisp twin crimson LED tail reflection streaks (no wide blurry red carpet!)
+  for (const cx of [38, 90]) {
+    const g = ctx.createRadialGradient(cx, 108, 2, cx, 88, 34);
+    g.addColorStop(0.0, 'rgba(255, 36, 24, 0.95)');
+    g.addColorStop(0.35, 'rgba(255, 18, 16, 0.42)');
+    g.addColorStop(0.75, 'rgba(180, 8, 12, 0.08)');
+    g.addColorStop(1.0, 'rgba(120, 0, 0, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -102,11 +105,11 @@ export function makeTailReflectionTexture(): THREE.CanvasTexture {
  * (Layer 1 DRL LED strips & xenon projector lenses live directly on vehicle PBR emissive materials.)
  */
 export function createVehicleLightRig(scene: THREE.Scene, maxVehicles = 64): VehicleLightRig {
-  // Layer 2: Volumetric Fresnel headlight cones (open-ended cylinder pointing +Z)
-  const beamLen = 13.5;
-  const beamGeo = new THREE.CylinderGeometry(0.14, 2.15, beamLen, 16, 1, true);
-  // Orient narrow tip at origin (lens) flaring outward along +Z
-  beamGeo.rotateX(Math.PI / 2);
+  // Layer 2: Sleek narrow volumetric xenon beams (no huge milky halo behind bikes or roofs!)
+  const beamLen = 9.5;
+  const beamGeo = new THREE.CylinderGeometry(0.11, 0.92, beamLen, 14, 1, true);
+  // Orient narrow tip (+Y, r=0.11) at origin (lens) flaring outward along +Z to r=0.92
+  beamGeo.rotateX(-Math.PI / 2);
   beamGeo.translate(0, 0, beamLen * 0.5);
 
   const beamMat = new THREE.ShaderMaterial({
@@ -116,7 +119,7 @@ export function createVehicleLightRig(scene: THREE.Scene, maxVehicles = 64): Veh
     side: THREE.DoubleSide,
     toneMapped: false,
     uniforms: {
-      uBeamColor: { value: new THREE.Color(0xfff1d4) },
+      uBeamColor: { value: new THREE.Color(0xeef6ff) },
       uBeamOpacity: { value: 0.0 },
     },
     vertexShader: `
@@ -156,11 +159,11 @@ export function createVehicleLightRig(scene: THREE.Scene, maxVehicles = 64): Veh
   beamMesh.count = 0;
   scene.add(beamMesh);
 
-  // Layer 3: Asymmetric dual-beam ECE asphalt projection quads
-  const aspLen = 16.5;
-  const aspGeo = new THREE.PlaneGeometry(7.2, aspLen);
+  // Layer 3: Asymmetric dual-beam ECE asphalt projection quads (oriented forward from bumper along +Z!)
+  const aspLen = 18.0;
+  const aspGeo = new THREE.PlaneGeometry(4.4, aspLen);
   aspGeo.rotateX(-Math.PI / 2);
-  aspGeo.rotateY(Math.PI);
+  // Keep bumper hotspots anchored right at z = 0 extending cleanly forward along +Z
   aspGeo.translate(0, 0, aspLen * 0.5);
 
   const aspTex = makeDualBeamAsphaltTexture();
@@ -188,10 +191,10 @@ export function createVehicleLightRig(scene: THREE.Scene, maxVehicles = 64): Veh
   playerSpot.target = playerSpotTarget;
   scene.add(playerSpot);
 
-  // Layer 4: Crimson rear tailbar & brake wet-asphalt reflection pools
-  const tailGeo = new THREE.PlaneGeometry(4.8, 3.8);
+  // Layer 4: Twin crimson rear LED brake reflection pools (tight behind bumper)
+  const tailGeo = new THREE.PlaneGeometry(3.2, 2.8);
   tailGeo.rotateX(-Math.PI / 2);
-  tailGeo.translate(0, 0, -1.9);
+  tailGeo.translate(0, 0, -1.4);
   const tailTex = makeTailReflectionTexture();
   const tailPoolMat = new THREE.MeshBasicMaterial({
     map: tailTex,
@@ -224,10 +227,10 @@ export function createVehicleLightRig(scene: THREE.Scene, maxVehicles = 64): Veh
     const isSunset = timeModeKey === 'sunset';
     const isRain = timeModeKey === 'rain';
 
-    const beamOp = isDay ? 0.0 : (isMorning ? 0.04 : (isSunset ? 0.13 : (isRain ? 0.36 : 0.22)));
-    const aspOp = isDay ? 0.0 : (isMorning ? 0.12 : (isSunset ? 0.42 : (isRain ? 0.85 : 0.72)));
-    const tailBase = isDay ? 0.05 : (isMorning ? 0.10 : (isSunset ? 0.22 : (isRain ? 0.48 : 0.30)));
-    const tailBrake = isRain ? 1.0 : (isDay ? 0.35 : 0.85);
+    const beamOp = isDay ? 0.0 : (isMorning ? 0.015 : (isSunset ? 0.045 : (isRain ? 0.14 : 0.09)));
+    const aspOp = isDay ? 0.0 : (isMorning ? 0.10 : (isSunset ? 0.36 : (isRain ? 0.82 : 0.68)));
+    const tailBase = isDay ? 0.04 : (isMorning ? 0.08 : (isSunset ? 0.24 : (isRain ? 0.52 : 0.34)));
+    const tailBrake = isRain ? 1.0 : (isDay ? 0.35 : 0.88);
 
     beamMat.uniforms.uBeamOpacity.value = beamOp;
     beamMesh.visible = beamOp > 0.005;
