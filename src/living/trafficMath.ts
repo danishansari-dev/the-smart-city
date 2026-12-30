@@ -142,7 +142,11 @@ export function isBlockedByCyberHubWall(
   playerZ: number,
   carX: number,
   carZ: number,
+  playerY = 0,
+  carY = 0,
 ): boolean {
+  // Stage-2 vertical elevation guard: prevent grabbing vehicles across elevated viaducts / sunken decks
+  if (Math.abs(playerY - carY) > 1.8) return true;
   const playerInPlaza = playerX >= -26 && playerX <= 46 && playerZ >= -34 && playerZ <= 15.6;
   const carOnHighway = carZ >= 18.0 || carX < -30 || carX > 52;
   return playerInPlaza && carOnHighway;
