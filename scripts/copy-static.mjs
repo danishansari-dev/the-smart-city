@@ -23,6 +23,11 @@ const entries = [
   },
 ];
 
+// Optional Cloudflare Pages headers file (prevents stale index.html caching after deploys)
+if (existsSync(path.join(root, 'public', '_headers'))) {
+  entries.push({ src: path.join('public', '_headers'), dest: '_headers' });
+}
+
 for (const entry of entries) {
   const from = path.join(root, entry.src);
   const to = path.join(dist, entry.dest);

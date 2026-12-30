@@ -1,0 +1,14 @@
+# Community Building Overrides (keyed strictly by stable Overture GERS ID — never tile-local feature ID!)
+# Open a Pull Request to fix verified heights, names, or Gurugram style zones (0..4):
+#   0 = glass_office  |  1 = retail  |  2 = builder_floor  |  3 = urban_village  |  4 = industrial
+#
+# Example entry (uncomment and supply a verified public source in the PR description):
+# overrides:
+#   "1b89ea04-96b3-44a3-aa12-0e9c31f1867d":
+#     name: "Building 14"
+#     style: 0
+#     height_m: 54.4
+#     source: "osm:levels"
+
+version: "1.0"
+overrides: {}
