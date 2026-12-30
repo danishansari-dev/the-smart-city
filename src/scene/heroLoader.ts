@@ -348,30 +348,12 @@ loader.load(
       livingState.carShadowMesh = shMesh;
     }
 
-    // One-time raycast grounds all 10 CyberHub plaza pigeons cleanly ON TOP of the Amphitheater stage/pavers!
-    root.updateMatrixWorld(true);
-    const pigeonFloors: THREE.Object3D[] = [];
-    root.traverse((rawObj) => {
-      const o = rawObj as THREE.Mesh;
-      if (o.isMesh && o.name && (o.name.startsWith('Amphi_') || o.name.startsWith('CH_') || o.name.startsWith('Plaza') || o.name.startsWith('Ground'))) {
-        if (!o.name.includes('Sign') && !o.name.includes('Bulb') && !o.name.includes('Canopy') && !o.name.includes('Umbrella') && !o.name.includes('Pillar')) {
-          pigeonFloors.push(o);
-        }
-      }
+    // Plaza birds now soar gracefully above the amphitheater canopy (prevents flat-triangle artifacts on the stage floor)
+    birds.forEach((b) => {
+      if (!b.isPigeon) return;
+      b.baseY = Math.max(11.5, b.baseY);
+      b.y = b.baseY;
     });
-    if (pigeonFloors.length > 0) {
-      const pRay = new THREE.Raycaster();
-      const downV = new THREE.Vector3(0, -1, 0);
-      birds.forEach((b) => {
-        if (!b.isPigeon) return;
-        pRay.set(new THREE.Vector3(b.homeX, 18.0, b.homeZ), downV);
-        const hits = pRay.intersectObjects(pigeonFloors, false);
-        if (hits.length > 0 && hits[0].point.y < 3.5) {
-          b.baseY = hits[0].point.y + 0.08;
-          b.y = b.baseY;
-        }
-      });
-    }
 
     // Auto-generate EXACT physical Box3 colliders from EVERY building, tower, pillar & pavilion mesh!
     root.updateMatrixWorld(true);
@@ -457,8 +439,37 @@ loader.load(
       skipPrefixes: [],
     });
     console.info(
-      `[Batcher] Hero: ${heroStats.beforeMeshes} meshes -> -${heroStats.removedMeshes} (${heroStats.batchesCreated} quad batches) | Cafe: -${cafeStats.removedMeshes} (${cafeStats.batchesCreated} batches) | Proxies: ${heroProxyBoxes.size}`,
+      `[Batcher] Hero: ${heroStats.beforeMeshes} meshes -> -${heroStats.removedMeshes} (${heroStats.batchesCreated} batches) | Cafe: -${cafeStats.removedMeshes} (${cafeStats.batchesCreated} batches) | Proxies: ${heroProxyBoxes.size}`,
     );
+    // Count surviving visible meshes across hero scene buckets so ?debug=1 logs pinpoint leakage
+    const bucketCounts: Record<string, number> = {};
+    scene.traverse((raw) => {
+      const m = raw as THREE.Mesh;
+      if (!m.isMesh || !m.visible) return;
+      const nm = m.name || '';
+      const key = nm.startsWith('HeroBatch')
+        ? 'HeroBatch'
+        : nm.startsWith('CafeStaticBatch')
+          ? 'CafeStaticBatch'
+          : nm.startsWith('CH_BrandSign') || nm.startsWith('CH_Storefront')
+            ? 'Storefronts'
+            : nm.startsWith('Metro')
+              ? 'Metro'
+              : nm.startsWith('Skyline_')
+                ? 'Skyline'
+                : (m as THREE.InstancedMesh).isInstancedMesh
+                  ? 'Instanced'
+                  : (m as THREE.SkinnedMesh).isSkinnedMesh
+                    ? 'SkinnedNPCs'
+                    : nm
+                      ? nm.split('_')[0]
+                      : 'Other';
+      bucketCounts[key] = (bucketCounts[key] || 0) + 1;
+    });
+    const topBuckets = Object.entries(bucketCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12);
+    console.info('[Batcher] Top surviving mesh buckets:', Object.fromEntries(topBuckets));
 
     const loadBar = document.getElementById('load-bar') as HTMLElement | null;
     if (loadBar) loadBar.style.width = '100%';
