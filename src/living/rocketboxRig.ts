@@ -32,6 +32,63 @@ export const ROCKETBOX_CAST: readonly RocketboxAvatarSpec[] = [
   { id: 'Female_Adult_02', gender: 'female', file: './assets/avatars/Female_Adult_02.low.glb' },
 ];
 
+export interface GtaJumpPose {
+  /** Thigh flexion forward/up (+Z in Bip01, radians) — both legs rise together! */
+  thighFlexL: number;
+  thighFlexR: number;
+  /** Knee bend backward (-Z in Bip01, radians) */
+  calfBendL: number;
+  calfBendR: number;
+  /** Subtle athletic forward torso lean (+Z in Bip01, radians) */
+  spineLean: number;
+  /** Arm raise outward & upward (radians; symmetric mirror L/R) */
+  armRaiseY: number;
+  /** Slight forward arm swing (-Z in Bip01 brings arms up in front for balance) */
+  armFwdZ: number;
+  /** Natural bent elbow curl (-Z in Bip01, radians) */
+  elbowBend: number;
+  /** Vertical pelvis lift (meters) during mid-air tuck */
+  pelvisLiftY: number;
+}
+
+/**
+ * Computes a pure, anatomically grounded 3-phase GTA / Vice City jump pose
+ * from vertical velocity (`velY`), blend weight (`blend` 0..1), and horizontal speed.
+ *   - Rise (velY > 1.8): crisp launch tuck — both legs lift UP together, arms swing UP & out
+ *   - Apex (|velY| <= 1.8): classic hang-time tuck — knees bent, balanced wide arms
+ *   - Fall (velY < -1.8): legs reach slightly forward/down to absorb touchdown cleanly
+ * Rotation signs verified directly against Male_Adult_01.low.glb Bip01 rest quaternions.
+ */
+export function computeGtaJumpPose(
+  velY: number,
+  blend: number,
+  horizSpeedMs = 0,
+): GtaJumpPose {
+  const b = THREE.MathUtils.clamp(blend, 0, 1);
+  // Smooth phase parameter: +1 rising, 0 apex, -1 falling
+  const phase = THREE.MathUtils.clamp(velY / 5.2, -1, 1);
+  const runBias = THREE.MathUtils.clamp(horizSpeedMs / 7.2, 0, 1);
+  // Slight asymmetric split when jumping from a sprint (still brings both feet up together!)
+  const split = 0.14 * runBias * Math.max(0, 0.4 + phase * 0.6);
+
+  // Peak knee tuck at takeoff/apex; softer extension on descent for landing prep
+  const tuckK = phase >= 0 ? (0.85 + 0.15 * phase) : (0.85 + phase * 0.40);
+  const thighBase = 0.94 * tuckK;
+  const calfBase = -1.16 * tuckK;
+
+  return {
+    thighFlexL: (thighBase + split) * b,
+    thighFlexR: (thighBase - split * 0.7) * b,
+    calfBendL: (calfBase - split * 0.35) * b,
+    calfBendR: (calfBase + split * 0.25) * b,
+    spineLean: (0.28 + 0.10 * runBias) * b,
+    armRaiseY: (0.72 + (phase < 0 ? Math.abs(phase) * 0.22 : phase * 0.14)) * b,
+    armFwdZ: -(0.36 + 0.18 * Math.max(0, phase)) * b,
+    elbowBend: -0.48 * b,
+    pelvisLiftY: 0.08 * tuckK * b,
+  };
+}
+
 export interface RocketboxInstance {
   root: THREE.Group;
   gender: RocketboxGender;
@@ -41,6 +98,7 @@ export interface RocketboxInstance {
   getNativeSpeed: (clip: RocketboxClip) => number;
   setClip: (name: RocketboxClip, fadeSec?: number) => void;
   setHeadLookYaw: (yawRad: number) => void;
+  setAirborneState: (onGround: boolean, velY: number, horizSpeedMs?: number) => void;
   update: (dt: number, distMeters?: number, timeScale?: number) => void;
   dispose: () => void;
 }
@@ -92,7 +150,9 @@ _loader.setMeshoptDecoder(MeshoptDecoder);
 const _animCache = new Map<RocketboxGender, Promise<{ clips: Map<string, THREE.AnimationClip>; nativeSpeeds: Map<string, number> } | null>>();
 const _avatarCache = new Map<string, Promise<THREE.Object3D | null>>();
 const _LOCAL_Y = new THREE.Vector3(0, 1, 0);
+const _LOCAL_Z = new THREE.Vector3(0, 0, 1);
 const _tmpQuat = new THREE.Quaternion();
+const _tmpQuat2 = new THREE.Quaternion();
 
 /**
  * Maps calm GTA locomotion speeds & social actions onto Rocketbox motion-captured clips.
@@ -231,6 +291,17 @@ export function createRocketboxInstance(
   let pelvisBone: THREE.Bone | null = null;
   let pelvisRestX = 0;
   let pelvisRestZ = 0;
+  const limbBones: Record<string, THREE.Bone | null> = {
+    spine: null,
+    lThigh: null,
+    rThigh: null,
+    lCalf: null,
+    rCalf: null,
+    lUpperArm: null,
+    rUpperArm: null,
+    lForearm: null,
+    rForearm: null,
+  };
   cloned.traverse((obj) => {
     if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
       const sm = obj as THREE.SkinnedMesh;
@@ -243,12 +314,21 @@ export function createRocketboxInstance(
       }
     }
     if ((obj as THREE.Bone).isBone) {
-      if (obj.name === 'Bip01 Head') headBone = obj as THREE.Bone;
-      if (obj.name === 'Bip01 Pelvis') {
+      const bn = obj.name;
+      if (bn === 'Bip01 Head') headBone = obj as THREE.Bone;
+      else if (bn === 'Bip01 Pelvis') {
         pelvisBone = obj as THREE.Bone;
         pelvisRestX = obj.position.x;
         pelvisRestZ = obj.position.z;
-      }
+      } else if (bn === 'Bip01 Spine') limbBones.spine = obj as THREE.Bone;
+      else if (bn === 'Bip01 L Thigh') limbBones.lThigh = obj as THREE.Bone;
+      else if (bn === 'Bip01 R Thigh') limbBones.rThigh = obj as THREE.Bone;
+      else if (bn === 'Bip01 L Calf') limbBones.lCalf = obj as THREE.Bone;
+      else if (bn === 'Bip01 R Calf') limbBones.rCalf = obj as THREE.Bone;
+      else if (bn === 'Bip01 L UpperArm') limbBones.lUpperArm = obj as THREE.Bone;
+      else if (bn === 'Bip01 R UpperArm') limbBones.rUpperArm = obj as THREE.Bone;
+      else if (bn === 'Bip01 L Forearm') limbBones.lForearm = obj as THREE.Bone;
+      else if (bn === 'Bip01 R Forearm') limbBones.rForearm = obj as THREE.Bone;
     }
   });
 
@@ -277,6 +357,10 @@ export function createRocketboxInstance(
   let accumDt = 0;
   let headYawTarget = 0;
   let headYawCurrent = 0;
+  let airOnGround = true;
+  let airVelY = 0;
+  let airHorizSpeed = 0;
+  let airBlend = 0;
 
   const onFinished = (ev: { action: THREE.AnimationAction }) => {
     if (ev.action === actions.get('wave') && currentClip === 'wave') {
@@ -309,6 +393,11 @@ export function createRocketboxInstance(
     setHeadLookYaw(yawRad: number) {
       headYawTarget = THREE.MathUtils.clamp(yawRad, -0.61, 0.61);
     },
+    setAirborneState(onGround: boolean, velY: number, horizSpeedMs = 0) {
+      airOnGround = onGround;
+      airVelY = velY;
+      airHorizSpeed = horizSpeedMs;
+    },
     update(dt: number, distMeters = 0, timeScale = 1) {
       const { stepDt, nextAccum } = computeThrottledDelta(dt, accumDt, distMeters);
       accumDt = nextAccum;
@@ -319,6 +408,52 @@ export function createRocketboxInstance(
         if (pelvisBone) {
           pelvisBone.position.x = pelvisRestX;
           pelvisBone.position.z = pelvisRestZ;
+        }
+        // Smooth GTA / Vice City procedural airborne jump pose layered cleanly over Bip01 bones
+        const targetAirBlend = airOnGround ? 0 : 1;
+        const blendRate = airOnGround ? 13.0 : 18.0; // snappy tuck on takeoff, smooth settle on landing
+        airBlend += (targetAirBlend - airBlend) * (1 - Math.exp(-blendRate * stepDt));
+        if (airBlend > 0.005) {
+          const jp = computeGtaJumpPose(airVelY, airBlend, airHorizSpeed);
+          if (pelvisBone) pelvisBone.position.y += jp.pelvisLiftY;
+          if (limbBones.spine) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.spineLean);
+            limbBones.spine.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.lThigh) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.thighFlexL);
+            limbBones.lThigh.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.rThigh) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.thighFlexR);
+            limbBones.rThigh.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.lCalf) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.calfBendL);
+            limbBones.lCalf.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.rCalf) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.calfBendR);
+            limbBones.rCalf.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.lUpperArm) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Y, -jp.armRaiseY);
+            _tmpQuat2.setFromAxisAngle(_LOCAL_Z, jp.armFwdZ);
+            limbBones.lUpperArm.quaternion.multiply(_tmpQuat).multiply(_tmpQuat2);
+          }
+          if (limbBones.rUpperArm) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Y, jp.armRaiseY);
+            _tmpQuat2.setFromAxisAngle(_LOCAL_Z, jp.armFwdZ);
+            limbBones.rUpperArm.quaternion.multiply(_tmpQuat).multiply(_tmpQuat2);
+          }
+          if (limbBones.lForearm) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.elbowBend);
+            limbBones.lForearm.quaternion.multiply(_tmpQuat);
+          }
+          if (limbBones.rForearm) {
+            _tmpQuat.setFromAxisAngle(_LOCAL_Z, jp.elbowBend);
+            limbBones.rForearm.quaternion.multiply(_tmpQuat);
+          }
         }
         if (headBone) {
           headYawCurrent += (headYawTarget - headYawCurrent) * Math.min(1, stepDt * 7.0);
