@@ -108,7 +108,7 @@ function animate() {
     state.charYaw = driveCtrl.headingYaw;
 
     const isAuto = driveCtrl.getKind() === 'auto';
-    btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${isAuto ? 'Auto' : 'SUV'}`;
+    btnDriveHud.textContent = `${driveCtrl.kmh} km/h · ${driveCtrl.getVisualLabel()}`;
     updateDriveAudio(true, driveCtrl.kmh, isAuto, throttle, driveCtrl.isDrifting);
     if (driveCtrl.impactDv > 4.0) playDriveImpact(driveCtrl.impactDv);
     if (driveCtrl.isDrifting && Math.random() < 0.45) {
@@ -137,7 +137,7 @@ function animate() {
     if (state.firstPerson) {
       camera.position.set(
         driveCtrl.position.x + sinH * 0.45,
-        Math.max(1.2, driveCtrl.position.y + (isAuto ? 1.15 : 1.05)),
+        Math.max(1.2, driveCtrl.position.y + (driveCtrl.getKind() === 'bus' ? 2.15 : (isAuto ? 1.15 : 1.05))),
         driveCtrl.position.z + cosH * 0.45,
       );
       camera.lookAt(
@@ -831,6 +831,7 @@ function animate() {
     camera.position.y += Math.sin(nowT * 46) * 0.038 * kR;
   }
 
+  const activeDims = driveCtrl.getActiveHalfExtents();
   const playerVehLight = state.driveMode
     ? {
         x: driveCtrl.position.x,
@@ -838,10 +839,10 @@ function animate() {
         z: driveCtrl.position.z,
         forwardX: Math.sin(driveCtrl.headingYaw),
         forwardZ: Math.cos(driveCtrl.headingYaw),
-        halfLen: driveCtrl.getKind() === 'auto' ? 1.45 : 2.25,
-        halfWid: driveCtrl.getKind() === 'auto' ? 0.68 : 0.96,
+        halfLen: activeDims.halfLen,
+        halfWid: activeDims.halfWid,
         isBraking: driveCtrl.isBraking,
-        singleLamp: driveCtrl.getKind() === 'auto',
+        singleLamp: activeDims.singleLamp,
       }
     : null;
   updateTrafficAndStreams(dt, nowT, cruiseVehLight ?? playerVehLight);
@@ -904,7 +905,7 @@ function animate() {
         );
       })()
     : (state.driveMode
-      ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
+      ? `🚗 ${driveCtrl.getVisualLabel()} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
       : detectZone(state.pos.x, state.pos.z)));
   // Texel-snap the hero directional shadow camera while walking/driving so shadows never shimmer
   if (!state.planeMode) {
