@@ -9,7 +9,7 @@ import type {
   TimeModeKey,
 } from './types';
 
-export const urlParams = new URLSearchParams(location.search);
+export const urlParams = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 const gisParam = urlParams.get('gis');
 
 export const ENABLE_GIS = gisParam !== '0' && gisParam !== 'false';

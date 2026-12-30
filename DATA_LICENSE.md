@@ -3,7 +3,7 @@
 To keep open-source contributions clean and legally safe, **The Smart City** separates licensing across three domains:
 
 ## 1. Source Code & Original Hand-Built 3D Assets — **MIT License**
-- Applies to: `index.html`, `src/`, `scripts/`, `assets/human_rig.glb`, `DLF_CyberCity.blend`, `cybercity.glb`, documentation, and original procedural Web Audio synthesis.
+- Applies to: `index.html`, `src/`, `scripts/`, `assets/human_rig.glb`, `assets/zeppelin_blimp.glb`, `data/zeppelin_ads.json`, `DLF_CyberCity.blend`, `cybercity.glb`, documentation, and original procedural Web Audio synthesis.
 - Note: `assets/human_rig.glb` is 100% original procedural geometry & keyframes generated cleanly via headless Blender (`scripts/build_human_rig.py`) — zero Mixamo, `AGPL-3.0`, or third-party rigged assets are used.
 - License: [MIT License](LICENSE).
 - Third-party runtime libraries:
