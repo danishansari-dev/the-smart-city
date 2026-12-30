@@ -117,6 +117,8 @@ export const state = {
   planePitch: 0.0,
   planeCamY: null as number | null,
   onGround: true,
+  coyoteTimer: 0,
+  jumpBufferTimer: 0,
   walkPhase: 0,
   charYaw: 0,
 };

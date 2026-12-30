@@ -168,7 +168,7 @@ export function createHeadlessDriveRig(
       (input.throttle < -0.1 && speedSigned > 1.2) ||
       (input.throttle > 0.1 && speedSigned < -1.2);
     const engine = wantBrake || overCap ? 0 : input.throttle * spec.engineForce * forceScale;
-    const brake = input.handbrake ? spec.brakeForce * 1.25 : wantBrake ? spec.brakeForce : 0;
+    const brake = input.handbrake ? spec.brakeForce * 1.65 : wantBrake ? spec.brakeForce * 1.15 : 0;
 
     for (const w of spec.wheels) {
       if (w.steer) controller.setWheelSteering(w.id, steerAngle);
@@ -340,7 +340,14 @@ export class DriveModeController {
     }
   }
 
-  public spawnVehicle(kind: DriveVehicleKind, x: number, y: number, z: number, yaw = Math.PI / 2): void {
+  public spawnVehicle(
+    kind: DriveVehicleKind,
+    x: number,
+    y: number,
+    z: number,
+    yaw = Math.PI / 2,
+    customGlbOverride?: 'sports_coupe' | 'concept_coupe',
+  ): void {
     if (!this.R || !this.world) return;
     this.activeKind = kind;
 
@@ -379,13 +386,14 @@ export class DriveModeController {
       this.steerPivots.push({ pivot, baseY: pivot.position.y, isFront, restLen });
     });
 
-    // Upgrade player SUV visually with debadged CC-BY 4.0 sports_coupe.glb asynchronously
-    if (kind === 'suv') {
+    // Upgrade player SUV visually with debadged CC-BY 4.0 sports_coupe.glb or concept_coupe.glb asynchronously
+    const wantGlb = customGlbOverride ?? (kind === 'suv' ? 'sports_coupe' : undefined);
+    if (wantGlb) {
       const targetRoot = this.visualRoot;
       const fallbackGroup = entry.group;
-      void loadVehicleGlb('sports_coupe').then((tpl) => {
-        if (!tpl || this.activeKind !== 'suv' || this.visualRoot !== targetRoot) return;
-        const prep = instantiateVehicleModel('sports_coupe', tpl, 0x0284c7);
+      void loadVehicleGlb(wantGlb).then((tpl) => {
+        if (!tpl || this.visualRoot !== targetRoot) return;
+        const prep = instantiateVehicleModel(wantGlb, tpl, wantGlb === 'concept_coupe' ? 0x1e3a8a : 0x0284c7);
         prep.root.position.set(0, -0.52, 0);
         fallbackGroup.visible = false;
         targetRoot.add(prep.root);

@@ -34,8 +34,8 @@ describe('PR #16 · MIT Microsoft Rocketbox Photoreal Humans & Animations', () =
     expect(resolveRocketboxClip({ speedMs: 0, seated: true, pose: 'eat' }).clip).toBe('sit_table_idle');
     expect(resolveRocketboxClip({ speedMs: 0, seated: true, pose: 'call' }).clip).toBe('sit_chair_idle');
     expect(resolveRocketboxClip({ speedMs: 1.5, waving: true }).clip).toBe('wave');
-    expect(resolveRocketboxClip({ speedMs: 5.55 }).clip).toBe('walk');
-    expect(resolveRocketboxClip({ speedMs: 5.55 }).timeScale).toBeGreaterThan(1.5);
+    expect(resolveRocketboxClip({ speedMs: 7.20 }).clip).toBe('walk');
+    expect(resolveRocketboxClip({ speedMs: 7.20 }).timeScale).toBeGreaterThan(1.5);
     expect(resolveRocketboxClip({ speedMs: 0 }).clip).toBe('idle_breathe');
   });
 });

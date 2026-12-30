@@ -28,10 +28,10 @@ describe('PR #17 · Zero-Teleport Root-Motion Strip, Calm GTA Walk & 12 km² 3D 
     expect(out[7]).toBeCloseTo(0.90, 4);
   });
 
-  it('uses calm grounded GTA walk pacing (1.65 m/s default walk, 5.55 m/s sprint)', () => {
-    expect(GTA_MOVE.walkSpeed).toBe(1.65);
+  it('uses crisp GTA walk pacing (2.65 m/s default walk, 7.20 m/s sprint)', () => {
+    expect(GTA_MOVE.walkSpeed).toBe(2.65);
     expect(GTA_MOVE.slowWalkSpeed).toBeLessThan(GTA_MOVE.walkSpeed);
-    expect(GTA_MOVE.sprintSpeed).toBe(5.55);
+    expect(GTA_MOVE.sprintSpeed).toBe(7.20);
   });
 
   it('builds valid merged 3D sedan, auto-rickshaw & bus geometries across all 320 city slots', () => {

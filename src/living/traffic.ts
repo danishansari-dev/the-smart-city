@@ -1,11 +1,106 @@
 import * as THREE from 'three';
-import { carGroups, livingState, runtime, state, timeOrder } from '../state/appState';
+import { carGroups, gisState, livingState, runtime, state, timeOrder } from '../state/appState';
 import { dynHeadlight, scene } from '../scene/renderer';
 import { TIME_MODES } from '../scene/themes';
 import { playCarHorn } from '../audio/soundEngine';
-import { fxDummy } from './npcs';
+import { fxDummy, npcs } from './npcs';
 import { type VehicleLightConfig, type VehicleLightRig, createVehicleLightRig } from './vehicleLights';
 import { instantiateVehicleModel, loadVehicleGlb } from './vehicleModels';
+import { computeDoorExitPosition, shouldCityCarBrake } from './trafficMath';
+
+export { computeDoorExitPosition, shouldCityCarBrake };
+
+const _tmpGisPlayer = new THREE.Vector3();
+const _tmpWorldCar = new THREE.Vector3();
+
+export interface EnterableVehicle {
+  source: 'hero' | 'city';
+  label: string;
+  driveKind: 'suv' | 'auto';
+  customGlb?: 'sports_coupe' | 'concept_coupe';
+  worldX: number;
+  worldZ: number;
+  yaw: number;
+  distance: number;
+  heroRef?: any;
+  cityRef?: any;
+}
+
+/**
+ * Finds the closest enterable hero NH-48 or city-wide 3D vehicle within maxDist meters
+ * so pressing [F] lets the player seamlessly hop in and drive ANY nearby vehicle!
+ */
+export function findNearestEnterableVehicle(
+  playerX: number,
+  playerZ: number,
+  maxDist = 5.8,
+): EnterableVehicle | null {
+  let best: EnterableVehicle | null = null;
+  let bestDist = maxDist;
+
+  for (const c of carGroups) {
+    if (!c.group.visible) continue;
+    const cx = c.homeX + c.group.position.x;
+    const cz = c.laneZ;
+    const d = Math.hypot(cx - playerX, cz - playerZ) - Math.max(0, c.halfLen * 0.45);
+    if (d < bestDist) {
+      bestDist = d;
+      const isAuto = c.hornProfile === 'auto';
+      const isBus = c.hornProfile === 'bus';
+      const isBike = c.hornProfile === 'bike';
+      const customGlb = (c as any).customGlb as 'sports_coupe' | 'concept_coupe' | undefined;
+      const label = customGlb === 'sports_coupe'
+        ? 'Sports Coupe'
+        : customGlb === 'concept_coupe'
+          ? 'Concept GT'
+          : isAuto
+            ? 'Auto-Rickshaw'
+            : isBus
+              ? 'City Bus'
+              : isBike
+                ? 'Bike'
+                : 'SUV';
+      best = {
+        source: 'hero',
+        label,
+        driveKind: isAuto ? 'auto' : 'suv',
+        customGlb,
+        worldX: cx,
+        worldZ: cz,
+        yaw: c.dir > 0 ? Math.PI / 2 : -Math.PI / 2,
+        distance: d,
+        heroRef: c,
+      };
+    }
+  }
+
+  // Also check all 320 city-wide 3D vehicles in world space
+  if (gisState.root && livingState.distCars.length > 0) {
+    const rotY = gisState.root.rotation.y;
+    for (const dc of livingState.distCars) {
+      if (dc.hijacked) continue;
+      if (dc.lastWx === undefined || dc.lastWz === undefined) continue;
+      _tmpWorldCar.set(dc.lastWx, 0, dc.lastWz).applyMatrix4(gisState.root.matrixWorld);
+      const d = Math.hypot(_tmpWorldCar.x - playerX, _tmpWorldCar.z - playerZ) - (dc.halfLen ?? 2.0) * 0.45;
+      if (d < bestDist) {
+        bestDist = d;
+        const isAuto = dc.kind === 'auto';
+        best = {
+          source: 'city',
+          label: isAuto ? 'Auto-Rickshaw' : dc.kind === 'bus' ? 'City Bus' : 'Sedan',
+          driveKind: isAuto ? 'auto' : 'suv',
+          worldX: _tmpWorldCar.x,
+          worldZ: _tmpWorldCar.z,
+          yaw: (dc.lastYaw ?? 0) + rotY,
+          distance: d,
+          cityRef: dc,
+        };
+      }
+    }
+  }
+
+  return best;
+}
 
 let _lightRig: VehicleLightRig | null = null;
 let _modelsStarted = false;
@@ -71,7 +166,8 @@ export async function initRealisticTrafficModels(): Promise<void> {
       blockedByPlayer: false,
       localFwd: true,
       hornProfile: 'car',
-    });
+      customGlb: s.kind,
+    } as any);
   }
 }
 
@@ -105,16 +201,32 @@ export function updateTrafficAndStreams(
     let shouldStop = false;
     let blockedByPlayer = false;
 
-    // 1. Stop smoothly if walking player steps in front of the car in this lane
-    if (!state.planeMode && state.pos.y < 2.2 && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 1.35)) {
-      const distAhead = (state.pos.x - carX) * c.dir;
-      if (distAhead > -0.8 && distAhead < c.halfLen + 9.5) {
+    // 1. Progressive smart braking if player OR any walking pedestrian stands in front of car!
+    let emergencyStop = false;
+    let hardHalt = false;
+    if (!state.planeMode && !state.driveMode && state.pos.y < 2.2) {
+      const br = shouldCityCarBrake(carX, c.laneZ, c.dir, 0, c.halfLen, c.halfWid, state.pos.x, state.pos.z);
+      if (br.stop) {
         shouldStop = true;
         blockedByPlayer = true;
+        emergencyStop = br.emergency;
+        hardHalt = br.hardHalt;
       }
       // Soft physical bumper block so player cannot pass through stopped car
-      if (Math.abs(state.pos.x - carX) < (c.halfLen + 0.65) && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 0.55)) {
-        state.pos.z += (state.pos.z >= c.laneZ ? 1 : -1) * 0.25;
+      if (Math.abs(state.pos.x - carX) < (c.halfLen + 0.72) && Math.abs(state.pos.z - c.laneZ) < (c.halfWid + 0.62)) {
+        state.pos.z += (state.pos.z >= c.laneZ ? 1 : -1) * 0.28;
+      }
+    }
+    if (!shouldStop) {
+      for (const n of npcs) {
+        if (Math.abs(n.hz - c.laneZ) > c.halfWid + 1.05) continue;
+        const nBr = shouldCityCarBrake(carX, c.laneZ, c.dir, 0, c.halfLen, c.halfWid, n.hx, n.hz);
+        if (nBr.stop) {
+          shouldStop = true;
+          emergencyStop = nBr.emergency;
+          hardHalt = nBr.hardHalt;
+          break;
+        }
       }
     }
 
@@ -131,8 +243,9 @@ export function updateTrafficAndStreams(
     }
 
     const targetCarSpeed = shouldStop ? 0 : c.baseSpeed;
-    const ease = shouldStop ? 7.5 : 3.2;
+    const ease = hardHalt ? 28.0 : (emergencyStop ? 18.0 : (shouldStop ? 10.5 : 3.4));
     c.speed += (targetCarSpeed - c.speed) * (1 - Math.exp(-ease * dt));
+    if (hardHalt && c.speed < 0.8) c.speed = 0;
     c.blockedByPlayer = blockedByPlayer;
     c.hornCooldown = Math.max(0, c.hornCooldown - dt);
     if (blockedByPlayer && c.speed < 0.8) {
@@ -259,15 +372,60 @@ export function updateTrafficAndStreams(
     } | undefined;
     const altMul = 1.0 + 0.45 * THREE.MathUtils.clamp((state.pos.y - 40) / 140, 0, 1);
     const isDayTime = timeOrder[runtime.timeIdx] === 'day';
+    const checkPlayerOnCityRoads = !state.planeMode && !state.driveMode && state.pos.y < 2.5 && !!gisState.root;
+    if (checkPlayerOnCityRoads && gisState.root) {
+      gisState.root.worldToLocal(_tmpGisPlayer.copy(state.pos));
+    }
     for (let i = 0; i < hCars.length; i++) {
       const dc = hCars[i];
-      dc.d += dc.dir * dc.speed * dt;
+      if (dc.hijacked) {
+        if (cityFleet && dc.archIdx !== undefined) {
+          cityFleet.updateMatrixAt(i, dc.archIdx, 0, -999, 0, 0);
+        }
+        fxDummy.position.set(0, -999, 0);
+        fxDummy.scale.setScalar(0.001);
+        fxDummy.updateMatrix();
+        livingState.distHeadMesh.setMatrixAt(i, fxDummy.matrix);
+        if (livingState.distTailMesh?.visible) livingState.distTailMesh.setMatrixAt(i, fxDummy.matrix);
+        continue;
+      }
+
+      const prevSp = samplePolyAt(dc.poly, dc.d);
+      const pNx = -prevSp.tz, pNz = prevSp.tx;
+      const prevHx = prevSp.x + pNx * dc.laneOff;
+      const prevHz = prevSp.z + pNz * dc.laneOff;
+      const halfLen = dc.halfLen ?? 2.15;
+      const halfWid = dc.kind === 'bus' ? 1.25 : (dc.kind === 'auto' ? 0.68 : 0.95);
+
+      let dcStop = false;
+      let dcEmergency = false;
+      let dcHard = false;
+      if (checkPlayerOnCityRoads) {
+        const br = shouldCityCarBrake(
+          prevHx, prevHz, prevSp.tx * dc.dir, prevSp.tz * dc.dir,
+          halfLen, halfWid, _tmpGisPlayer.x, _tmpGisPlayer.z,
+        );
+        if (br.stop) {
+          dcStop = true;
+          dcEmergency = br.emergency;
+          dcHard = br.hardHalt;
+        }
+      }
+
+      if (dc.curSpeed === undefined) dc.curSpeed = dc.speed;
+      const dcEase = dcHard ? 28.0 : (dcEmergency ? 18.0 : (dcStop ? 11.0 : 3.2));
+      dc.curSpeed += ((dcStop ? 0 : dc.speed) - dc.curSpeed) * (1 - Math.exp(-dcEase * dt));
+      if (dcHard && dc.curSpeed < 0.8) dc.curSpeed = 0;
+
+      dc.d += dc.dir * dc.curSpeed * dt;
       const sp = samplePolyAt(dc.poly, dc.d);
       const nx = -sp.tz, nz = sp.tx;
       const hx = sp.x + nx * dc.laneOff;
       const hz = sp.z + nz * dc.laneOff;
       const yaw = Math.atan2(sp.tx * dc.dir, sp.tz * dc.dir);
-      const halfLen = dc.halfLen ?? 2.15;
+      dc.lastWx = hx;
+      dc.lastWz = hz;
+      dc.lastYaw = yaw;
 
       // Update real solid 3D sedan/auto/bus instance across ALL 62 city road segments!
       if (cityFleet && dc.archIdx !== undefined) {
