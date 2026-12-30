@@ -895,10 +895,13 @@ function animate() {
   }
   if (debugHud && performance.now() - lastDebugUpdate > 250) {
     lastDebugUpdate = performance.now();
+    const calls = renderer.info.render.calls;
+    const tris = renderer.info.render.triangles;
+    const trisK = tris >= 1e6 ? `${(tris / 1e6).toFixed(2)}M` : `${Math.round(tris / 1000)}k`;
     debugHud.textContent =
-      `FPS ${smoothedFps.toFixed(0)} | Calls ${renderer.info.render.calls} | Tris ${renderer.info.render.triangles}` +
+      `FPS ${smoothedFps.toFixed(0)} | Calls ${calls}/300 | Tris ${trisK}/1.5M | Geoms ${renderer.info.memory.geometries} | Tex ${renderer.info.memory.textures}` +
       (USE_HERO_OPT ? ' | Hero:opt' : '') +
-      (ENABLE_GIS ? ` | GIS L1:${gisState.l1Count} L2:${gisState.l2Count} Q:${gisState.pendingCount}` : '');
+      (ENABLE_GIS ? ` | L1:${gisState.l1Count} L2:${gisState.l2Count} Meta:${gisState.metaByTile.size}` : '');
   }
 }
 
