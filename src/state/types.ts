@@ -81,6 +81,10 @@ export interface CarGroupEntry {
   blockedByPlayer: boolean;
   localFwd?: boolean;
   hornProfile?: 'auto' | 'bus' | 'bike' | 'car';
+  /** Exact visual archetype so [F] entry spawns the same car the player approached */
+  vehicleKind?: 'auto' | 'bus' | 'bike' | 'suv' | 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'hero_blender';
+  /** Exact body paint hex captured when the vehicle is spawned */
+  paintHex?: number;
 }
 
 export interface StationStructEntry {
