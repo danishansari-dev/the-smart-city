@@ -222,5 +222,7 @@ export function createIndianVehicle(
     hornCooldown: 0,
     blockedByPlayer: false,
     hornProfile: kind === 'suv' ? 'car' : kind,
+    vehicleKind: kind,
+    paintHex: kind === 'auto' ? 0x0b7a3b : (kind === 'bus' ? ((accentHex & 1) === 1 ? 0xea580c : 0x0f766e) : accentHex),
   };
 }
