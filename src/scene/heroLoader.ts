@@ -437,11 +437,10 @@ loader.load(
     clickableMeshes.length = 0;
     signKeep.forEach((m) => clickableMeshes.push(m));
 
-    // Spatial Quadrant Batching (NE/NW/SE/SW): collapse static hero meshes sharing material+shadow state
-    // while leaving colliders, shop signs, cars, metro, skywalk glass, sidewalks & Skyline_* untouched!
+    // Merge static hero meshes across the compact CyberHub plaza (useQuadrants:false cuts draw calls ~3-4x vs 4-way split)
     const heroStats = batchStaticMeshesByQuadrant(root, {
       skipSet: signKeep,
-      useQuadrants: true,
+      useQuadrants: false,
       pivotX: 11,
       pivotZ: 0,
       groupName: 'HeroBatch',
