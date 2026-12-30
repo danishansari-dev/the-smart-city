@@ -144,6 +144,9 @@ export function tickGisStreaming() {
             obj.castShadow = false;
             obj.receiveShadow = false;
             obj.frustumCulled = true;
+            // GIS tile geometry is static; freeze local matrix recomputation per frame
+            obj.matrixAutoUpdate = false;
+            obj.updateMatrix();
           }
         });
         ensureTileMeta(tile.id);
