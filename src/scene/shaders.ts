@@ -319,6 +319,15 @@ float wetPatch = smoothstep(0.42, 0.74, rnC * 0.7 + rnF * 0.3);
 float dryR = mix(0.76, 0.42, wetPatch * 0.55);
 float wetR = mix(0.32, 0.16, wetPatch);
 roughnessFactor = mix(dryR, wetR, uWetness);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+// Subtle grazing skyglow Fresnel rim on outer damp/wet asphalt between streetlights
+float aspFres = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 4.0);
+float aspWet = 1.0 - smoothstep(0.18, 0.46, roughnessFactor);
+vec3 skyRim = mix(vec3(0.18, 0.24, 0.34), vec3(0.28, 0.33, 0.40), uWetness);
+totalEmissiveRadiance += skyRim * aspFres * (0.08 + 0.26 * aspWet);`,
       );
   };
 }

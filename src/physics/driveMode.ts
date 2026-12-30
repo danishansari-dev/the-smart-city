@@ -281,6 +281,10 @@ export function createHeadlessDriveRig(
   return { kind, spec, world, chassis, controller, reset, step };
 }
 
+/** Centered cleanly between NH-48 eastbound dashed lines (Z=35.8 and Z=39.5) from cybercity.glb */
+export const DRIVE_SPAWN_LANE_Z = 37.65;
+export const DRIVE_SPAWN_X = -8;
+
 export class DriveModeController {
   private R: RapierModule | null = null;
   private world: any = null;
@@ -318,7 +322,7 @@ export class DriveModeController {
   public steerAngle = 0;
   public impactDv = 0;
   public headingYaw = Math.PI / 2;
-  public position = new THREE.Vector3(-8, 1.0, 35.8);
+  public position = new THREE.Vector3(DRIVE_SPAWN_X, 1.0, DRIVE_SPAWN_LANE_Z);
   public speedMs = 0;
 
   constructor(scene: THREE.Scene) {
@@ -493,7 +497,7 @@ export class DriveModeController {
         return { car, body: rb };
       });
 
-      this.spawnVehicle(this.activeKind, -8, 1.15, 35.8, Math.PI / 2);
+      this.spawnVehicle(this.activeKind, DRIVE_SPAWN_X, 1.15, DRIVE_SPAWN_LANE_Z, Math.PI / 2);
       this.ready = true;
     } finally {
       this.loading = false;

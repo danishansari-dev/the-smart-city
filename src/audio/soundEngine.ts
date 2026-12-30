@@ -162,6 +162,9 @@ export const sfxState: any = {
   windFilter: null,
   cafeGain: null,
   metroGain: null,
+  metroFilter: null,
+  metroHumGain: null,
+  metroOsc: null,
   jetGain: null,
   jetOsc: null,
   rainGain: null,
@@ -200,8 +203,20 @@ function initSfxGraph() {
   const windN = makeLoop('bandpass', 360, 0.9, 0.0);
   sfxState.windFilter = windN.flt; sfxState.windGain = windN.g;
   sfxState.cafeGain = makeLoop('bandpass', 780, 0.85, 0.0).g;
-  sfxState.metroGain = makeLoop('bandpass', 185, 1.4, 0.0).g;
+  const metroN = makeLoop('lowpass', 950, 0.9, 0.0);
+  sfxState.metroFilter = metroN.flt;
+  sfxState.metroGain = metroN.g;
   sfxState.rainGain = makeLoop('highpass', 2400, 0.6, 0.0).g;
+
+  // VVVF electric traction inverter hum modulated by nearest moving 4-coach train Doppler
+  const mo = audioCtx.createOscillator();
+  mo.type = 'triangle'; mo.frequency.value = 110;
+  const mlp = audioCtx.createBiquadFilter();
+  mlp.type = 'lowpass'; mlp.frequency.value = 420;
+  sfxState.metroHumGain = audioCtx.createGain(); sfxState.metroHumGain.gain.value = 0.0;
+  mo.connect(mlp); mlp.connect(sfxState.metroHumGain); sfxState.metroHumGain.connect(sfxState.gain);
+  mo.start();
+  sfxState.metroOsc = mo;
 
   const jo = audioCtx.createOscillator();
   jo.type = 'triangle'; jo.frequency.value = 95;
