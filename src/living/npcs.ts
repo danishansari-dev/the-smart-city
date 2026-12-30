@@ -360,9 +360,15 @@ export const BIRD_COUNT = 24;
 export const birdGeo = new THREE.BufferGeometry();
 // Low-poly dart body + swept wings (|x| > 0.08 flaps smoothly in vertex shader!)
 const bv = new Float32Array([
-  0, 0, -0.32,   -0.07, 0, 0.14,    0.07, 0, 0.14,  // body
-  -0.07, 0, -0.10, -0.52, 0.02, 0.10, -0.07, 0, 0.16, // left wing
-  0.07, 0, -0.10,  0.07, 0, 0.16,   0.52, 0.02, 0.10, // right wing
+  // Tapered plump body (top ridge + two angled sides) for a true 3D bird silhouette
+  0, 0.04, -0.34,   -0.08, -0.02, 0.08,   0.08, -0.02, 0.08,
+  -0.08, -0.02, 0.08,  0, 0.02, 0.28,     0.08, -0.02, 0.08,
+  // Fan tail
+  -0.05, 0.01, 0.22,  -0.12, 0.00, 0.36,   0.12, 0.00, 0.36,
+  -0.05, 0.01, 0.22,   0.12, 0.00, 0.36,   0.05, 0.01, 0.22,
+  // Swept left & right flapping wings (|x| > 0.08 flaps smoothly in vertex shader!)
+  -0.07, 0.02, -0.10, -0.56, 0.04, 0.08,  -0.07, 0.01, 0.16,
+  0.07, 0.02, -0.10,   0.07, 0.01, 0.16,   0.56, 0.04, 0.08,
 ]);
 birdGeo.setAttribute('position', new THREE.BufferAttribute(bv, 3));
 export const birdWingData = new Float32Array(BIRD_COUNT * 2);
@@ -383,16 +389,17 @@ export const birdCol = new THREE.Color();
 for (let i = 0; i < BIRD_COUNT; i++) {
   const isPigeon = i < 10;
   const angle = (i / 10) * Math.PI * 2;
-  const homeX = isPigeon ? (11 + Math.cos(angle) * (2.6 + (i % 3) * 1.1)) : ((i - 17) * 14);
-  const homeZ = isPigeon ? (0.4 + Math.sin(angle) * (2.2 + (i % 2) * 0.9)) : ((i % 2 === 0 ? -1 : 1) * 28);
-  const baseY = isPigeon ? 1.15 : (28 + (i % 5) * 9);
+  // Keep plaza birds soaring in a calm ring above the CyberHub canopy instead of hovering flat on the stage floor
+  const homeX = isPigeon ? (11 + Math.cos(angle) * (10 + (i % 3) * 4)) : ((i - 17) * 14);
+  const homeZ = isPigeon ? (-2 + Math.sin(angle) * (8 + (i % 2) * 4)) : ((i % 2 === 0 ? -1 : 1) * 28);
+  const baseY = isPigeon ? (11.5 + (i % 4) * 2.2) : (28 + (i % 5) * 9);
   birds.push({
     isPigeon, homeX, homeZ, baseY,
     x: homeX, y: baseY, z: homeZ,
     yaw: Math.random() * Math.PI * 2,
     scared: 0, phase: Math.random() * 6.28,
-    orbitR: isPigeon ? (8 + Math.random() * 6) : (26 + Math.random() * 34),
-    orbitSpeed: (isPigeon ? 0.65 : 0.16) * (i % 2 === 0 ? 1 : -1),
+    orbitR: isPigeon ? (16 + Math.random() * 10) : (26 + Math.random() * 34),
+    orbitSpeed: (isPigeon ? 0.34 : 0.16) * (i % 2 === 0 ? 1 : -1),
   });
   birdCol.setHex(isPigeon ? (i % 3 === 0 ? 0xa3b1c2 : (i % 4 === 1 ? 0x6b7280 : 0x526575)) : 0x334155);
   birdMesh.setColorAt(i, birdCol);
