@@ -9,7 +9,27 @@ import { plane } from '../player/planeController';
 import { resolveCollisions } from '../player/walkController';
 import { GTA_MOVE } from '../player/cameraController';
 import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
+import { type EnterableVehicle, computeDoorExitPosition, findNearestEnterableVehicle } from '../living/traffic';
+import { initNcrFullMap } from './ncrMap';
 import { DriveModeController } from '../physics/driveMode';
+
+const ncrMap = initNcrFullMap({
+  getPlayerXZ: () => ({ x: state.pos.x, z: state.pos.z, yaw: state.charYaw }),
+  onTeleportKey: (tpKey) => {
+    const t = teleports[tpKey];
+    if (!t) return;
+    if (state.planeMode) togglePlaneMode();
+    if (state.driveMode) void enterVehicleWithF();
+    state.pos.set(...t.pos);
+    state.yaw = t.yaw;
+    state.targetYaw = t.yaw;
+    state.charYaw = t.yaw;
+    state.pitch = t.pitch;
+    state.targetPitch = t.pitch;
+    state.velX = 0; state.velY = 0; state.velZ = 0;
+    runtime.snapCamNextFrame = true;
+  },
+});
 import { CRUISE_ANGLE_LABELS, CruiseModeController } from '../player/cruiseMode';
 
 export const driveCtrl = new DriveModeController(scene);
@@ -86,15 +106,98 @@ if (window.ResizeObserver && hudBottomEl) {
   new ResizeObserver(() => syncHudBottomOffsets()).observe(hudBottomEl);
 }
 
+export const enterHintEl = document.getElementById('enter-hint');
+let activeHijackedVehicle: EnterableVehicle | null = null;
+export let nearestEnterable: EnterableVehicle | null = null;
+
+export function updateEnterHint() {
+  if (!enterHintEl) return;
+  if (state.planeMode || state.driveMode || cruiseCtrl.active) {
+    nearestEnterable = null;
+    enterHintEl.style.display = 'none';
+    return;
+  }
+  nearestEnterable = findNearestEnterableVehicle(state.pos.x, state.pos.z, 5.8);
+  if (nearestEnterable) {
+    enterHintEl.textContent = `Press F to drive · ${nearestEnterable.label}`;
+    enterHintEl.style.display = 'block';
+  } else {
+    enterHintEl.style.display = 'none';
+  }
+}
+
+export async function enterVehicleWithF() {
+  if (state.driveMode) {
+    // Step cleanly out the left driver door & leave the car parked!
+    const [ex, ez] = computeDoorExitPosition(driveCtrl.position.x, driveCtrl.position.z, driveCtrl.headingYaw, 2.2);
+    state.driveMode = false;
+    updateDriveAudio(false, 0, false, 0, false);
+    state.pos.set(ex, getGroundHeight(ex, ez), ez);
+    state.velX = 0; state.velY = 0; state.velZ = 0;
+    state.yaw = driveCtrl.headingYaw + Math.PI;
+    state.targetYaw = state.yaw;
+    state.charYaw = state.yaw;
+    player.root.visible = !state.firstPerson;
+    btnDrive.textContent = '🚗 Drive';
+    btnDrive.classList.remove('primary');
+    btnDriveHud.style.display = 'none';
+    zoneDot.style.background = '#38bdf8';
+    zoneDot.style.boxShadow = '0 0 10px #38bdf8';
+    renderControlsBar();
+    return;
+  }
+  if (state.planeMode || cruiseCtrl.active) return;
+  const target = findNearestEnterableVehicle(state.pos.x, state.pos.z, 6.2);
+  if (!target) return;
+
+  btnDrive.textContent = '⏳ Entering…';
+  btnDrive.setAttribute('disabled', 'true');
+  try {
+    await driveCtrl.ensureInitialized(colliders, tableColliders, carGroups);
+  } catch (err) {
+    console.error('[Physics] Failed to lazy-load Rapier3D:', err);
+    btnDrive.textContent = '🚗 Drive';
+    btnDrive.removeAttribute('disabled');
+    return;
+  }
+  btnDrive.removeAttribute('disabled');
+
+  // Restore previous AI car if hopping into a different vehicle
+  if (activeHijackedVehicle?.source === 'hero' && activeHijackedVehicle.heroRef) {
+    activeHijackedVehicle.heroRef.group.visible = true;
+  }
+  if (activeHijackedVehicle?.source === 'city' && activeHijackedVehicle.cityRef) {
+    activeHijackedVehicle.cityRef.hijacked = false;
+  }
+  activeHijackedVehicle = target;
+  if (target.source === 'hero' && target.heroRef) target.heroRef.group.visible = false;
+  if (target.source === 'city' && target.cityRef) target.cityRef.hijacked = true;
+
+  state.driveMode = true;
+  player.root.visible = false;
+  plane.root.visible = false;
+  driveCtrl.setVisible(true);
+  driveCtrl.spawnVehicle(target.driveKind, target.worldX, 1.15, target.worldZ, target.yaw, target.customGlb);
+  runtime.snapCamNextFrame = true;
+  if (enterHintEl) enterHintEl.style.display = 'none';
+  btnDrive.textContent = '🚶 Exit [F]';
+  btnDrive.classList.add('primary');
+  btnDriveHud.style.display = 'inline-block';
+  btnDriveHud.textContent = `0 km/h · ${target.label}`;
+  zoneDot.style.background = '#22c55e';
+  zoneDot.style.boxShadow = '0 0 10px #22c55e';
+  renderControlsBar();
+}
+
 export function renderControlsBar() {
   if (cruiseCtrl.active) {
     controlsBar.innerHTML = '<span><kbd>Tab</kbd> Angle / Zeppelin</span><span><kbd>B</kbd>/<kbd>Esc</kbd> Exit Ride</span>';
   } else if (state.planeMode) {
     controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>↑</kbd> Climb</span><span><kbd>S</kbd>/<kbd>↓</kbd> Dive</span><span><kbd>A</kbd>/<kbd>D</kbd> Turn</span><span><kbd>Space</kbd> Hold Stop</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Alt</kbd>/<kbd>Q</kbd> Brake</span><span><kbd>Scroll</kbd> Speed</span><span><kbd>P</kbd> Walk</span>';
   } else if (state.driveMode) {
-    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span><span><kbd>V</kbd> Walk</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd>/<kbd>S</kbd> Gas/Brake</span><span><kbd>A</kbd>/<kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake/Drift</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>H</kbd> Horn</span><span><kbd>F</kbd> Exit Car</span>';
   } else {
-    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Alt</kbd> Walk</span><span><kbd>Space</kbd> Jump</span><span><kbd>C</kbd> Cam</span><span><kbd>V</kbd> Drive</span><span><kbd>P</kbd> Plane</span><span><kbd>Drag</kbd> Look</span>';
+    controlsBar.innerHTML = '<span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Alt</kbd> Walk</span><span><kbd>Space</kbd> Jump</span><span><kbd>F</kbd> Enter Car</span><span><kbd>V</kbd> Drive</span><span><kbd>B</kbd> Vibe Ride</span><span><kbd>P</kbd> Plane</span>';
   }
   requestAnimationFrame(syncHudBottomOffsets);
 }
@@ -286,6 +389,17 @@ export function drawMinimap() {
   mmCtx.restore();
 }
 
+// Right-click or double-click minimap opens full Delhi-NCR map [M]
+mmCanvas.addEventListener('dblclick', (e) => { e.stopPropagation(); ncrMap.toggle(true); });
+const mmWrap = document.getElementById('minimap-wrap');
+if (mmWrap) {
+  const mapBtn = document.createElement('button');
+  mapBtn.textContent = 'NCR Map [M]';
+  mapBtn.style.cssText = 'position:absolute;right:4px;bottom:4px;font:700 9px/1 system-ui,sans-serif;padding:3px 6px;border-radius:4px;border:1px solid rgba(56,189,248,0.5);background:rgba(15,23,42,0.86);color:#e2e8f0;cursor:pointer;';
+  mapBtn.addEventListener('click', (e) => { e.stopPropagation(); ncrMap.toggle(true); });
+  mmWrap.style.position = 'relative';
+  mmWrap.appendChild(mapBtn);
+}
 // Click anywhere on the Mini-Map to teleport / fly straight there!
 mmCanvas.style.cursor = 'pointer';
 mmCanvas.addEventListener('click', (e) => {
@@ -356,6 +470,9 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     e.preventDefault();
   }
   keys[e.code] = true;
+  if (e.code === 'KeyM') ncrMap.toggle();
+  if (e.code === 'Escape') ncrMap.toggle(false);
+  if (e.code === 'KeyF') void enterVehicleWithF();
   if (e.code === 'KeyB') void toggleCruiseMode();
   if (e.code === 'Tab' && cruiseCtrl.active) {
     e.preventDefault();
@@ -384,9 +501,9 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
       }
     }
   }
-  if (e.code === 'Space' && !state.planeMode && !state.driveMode && state.onGround) {
-    state.velY = GTA_MOVE.jumpVel;
-    state.onGround = false;
+  if (e.code === 'Space' && !state.planeMode && !state.driveMode) {
+    // Buffer Space for 120 ms so pressing right before landing still fires a crisp GTA jump!
+    state.jumpBufferTimer = 0.12;
   }
 });
 window.addEventListener('keyup', (e: KeyboardEvent) => { keys[e.code] = false; });

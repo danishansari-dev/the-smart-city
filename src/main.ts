@@ -34,7 +34,7 @@ import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
-  btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode,
+  btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode, updateEnterHint,
 } from './ui/hud';
 
 // Main animation loop
@@ -316,26 +316,40 @@ function animate() {
       if (recDelta !== 0) state.targetYaw += recDelta;
     }
 
-    // Gravity & plaza step-up + landing squash / dust puffs / footstep audio!
+    // GTA jump physics: coyote time (0.10 s), input buffer (0.12 s), asymmetric rising/falling gravity!
     const wasOnGround = state.onGround;
     const prevVy = state.velY;
-    state.velY -= GTA_MOVE.gravity * dt;
+    state.coyoteTimer = wasOnGround ? 0.10 : Math.max(0, state.coyoteTimer - dt);
+    state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
+    if (state.jumpBufferTimer > 0 && state.coyoteTimer > 0) {
+      state.velY = GTA_MOVE.jumpVel;
+      state.onGround = false;
+      state.coyoteTimer = 0;
+      state.jumpBufferTimer = 0;
+      // Athletic forward leap kick when jumping from a sprint!
+      if (vel.speed > 4.0) {
+        const inv = 1 / Math.max(0.01, vel.speed);
+        state.velX += state.velX * inv * 0.9;
+        state.velZ += state.velZ * inv * 0.9;
+      }
+      spawnDustBurst(state.pos.x, state.pos.y, state.pos.z, 3, 0.72);
+    }
+    const grav = state.velY > 0 ? 18.5 : 26.5; // crisp weighty GTA landing arc!
+    state.velY -= grav * dt;
     state.pos.y += state.velY * dt;
     const groundY = getGroundHeight(state.pos.x, state.pos.z);
     if (state.pos.y <= groundY) {
-      if (!wasOnGround && prevVy < -3.5) {
-        const hitK = Math.min(1.0, Math.abs(prevVy) / 11.0);
-        livingState.squashY = 1.0 - 0.14 * hitK;
-        livingState.camDipY = -0.18 * hitK;
-        spawnDustBurst(state.pos.x, groundY, state.pos.z, 5, 0.9 + hitK * 0.5);
+      if (!wasOnGround && prevVy < -3.2) {
+        const hitK = Math.min(1.0, Math.abs(prevVy) / 10.5);
+        livingState.squashY = 1.0 - 0.16 * hitK;
+        livingState.camDipY = -0.20 * hitK;
+        spawnDustBurst(state.pos.x, groundY, state.pos.z, 6, 0.95 + hitK * 0.55);
         playLandingThud(hitK);
       }
-      state.pos.y += (groundY - state.pos.y) * (1 - Math.exp(-18 * dt));
+      state.pos.y += (groundY - state.pos.y) * (1 - Math.exp(-20 * dt));
       if (Math.abs(state.pos.y - groundY) < 0.01) state.pos.y = groundY;
       state.velY = 0;
       state.onGround = true;
-    } else if (wasOnGround && state.velY > 3.0) {
-      spawnDustBurst(state.pos.x, groundY, state.pos.z, 3, 0.65);
     }
     if (moving && state.onGround) {
       playFootstep(vel.speed >= 6.5);
@@ -351,16 +365,20 @@ function animate() {
     livingState.squashY += (1.0 - livingState.squashY) * (1 - Math.exp(-14 * dt));
     livingState.camDipY += (0.0 - livingState.camDipY) * (1 - Math.exp(-12 * dt));
 
-    // Animate character rig (Rocketbox PBR -> human_rig fallback -> procedural limbs)
+    // Animate character rig with speed-matched cadence + subtle airborne GTA lean!
     player.root.position.copy(state.pos);
     player.root.rotation.y = state.charYaw;
+    const wantAirLean = !state.onGround ? THREE.MathUtils.clamp(-state.velY * 0.022, -0.16, 0.14) : 0;
+    player.root.rotation.x += (wantAirLean - player.root.rotation.x) * (1 - Math.exp(-12 * dt));
     player.root.scale.set(1 + (1 - livingState.squashY) * 0.5, livingState.squashY, 1 + (1 - livingState.squashY) * 0.5);
     if (player.rbRig) {
       const { clip } = resolveRocketboxClip({ speedMs: vel.speed });
       const nativeSpd = Math.max(0.65, player.rbRig.getNativeSpeed(clip));
-      const matchedScale = clip === 'idle_breathe' || clip === 'wave'
-        ? 1.0
-        : THREE.MathUtils.clamp(vel.speed / nativeSpd, 0.72, 2.05);
+      const matchedScale = !state.onGround
+        ? 0.65
+        : (clip === 'idle_breathe' || clip === 'wave'
+            ? 1.0
+            : THREE.MathUtils.clamp(vel.speed / nativeSpd, 0.75, 2.05));
       player.rbRig.setClip(clip, 0.22);
       player.rbRig.update(dt, 0, matchedScale);
     } else if (player.rig) {
@@ -792,6 +810,7 @@ function animate() {
       }
     : null;
   updateTrafficAndStreams(dt, nowT, cruiseVehLight ?? playerVehLight);
+  updateEnterHint();
   updateGisSignals(nowT);
   // (D3) Dynamic Web Audio Ambient & SFX bus modulation
   if (sfxState.enabled && sfxState.gain && audioCtx && audioCtx.state === 'running') {
