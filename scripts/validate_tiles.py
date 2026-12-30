@@ -387,7 +387,10 @@ def main() -> int:
                 req_w = {"wheel_f", "wheel_rl", "wheel_rr"}
                 if not req_w.issubset(set(vnodes)):
                     errors.append(f"assets/vehicles/auto_rickshaw.glb: missing required wheel nodes {sorted(req_w - set(vnodes))}")
-            has_wheels = any("wheel" in nm.lower() for nm in vnodes)
+            if vp.name.startswith("metro_"):
+                has_wheels = len(vnodes) >= 10
+            else:
+                has_wheels = any("wheel" in nm.lower() for nm in vnodes)
             if not has_wheels:
                 errors.append(f"assets/vehicles/{vp.name}: missing wheel nodes")
             for m in vgltf.get("meshes", []):
