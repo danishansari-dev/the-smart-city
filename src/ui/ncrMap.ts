@@ -179,10 +179,10 @@ export function initNcrFullMap(cb: NcrMapCallbacks): { toggle: (force?: boolean)
       ctx.fillText(pin.label, px + 9, py + 3);
     }
 
-    // Live Player marker mapped into the 12 km² Gurugram corridor box
+    // Live Player marker mapped across the full 12 km² Gurugram corridor box (-1600..+1600 m)
     const pl = cb.getPlayerXZ();
-    const u = Math.max(0, Math.min(1, (pl.x + 120) / 240));
-    const v = Math.max(0, Math.min(1, (pl.z + 100) / 180));
+    const u = Math.max(0, Math.min(1, (pl.x + 1600) / 3200));
+    const v = Math.max(0, Math.min(1, (pl.z + 1600) / 3200));
     const mx = (0.245 + u * 0.088) * W;
     const my = (0.635 + v * 0.095) * H;
     ctx.save();

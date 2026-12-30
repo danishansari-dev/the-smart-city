@@ -31,13 +31,13 @@ import {
   GTA_MOVE, computeAutoRecenterDelta, computeGtaCameraTarget, shortestAngleDelta, stepWalkVelocity,
 } from './player/cameraController';
 import {
-  PLANE_FLIGHT, computeAerialFogScale, computePlaneCameraOffset,
+  PLANE_FLIGHT, computeAerialFogScale, computePlaneCameraOffset, formatAerialLocationLabel,
 } from './player/planeFlightMath';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
-  btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode, updateEnterHint,
+  btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, findNearestGisLandmark, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode, updateEnterHint,
 } from './ui/hud';
 
 // Main animation loop
@@ -876,7 +876,13 @@ function animate() {
   zoneEl.textContent = cruiseCtrl.active
     ? `✨ Vibe Ride · ${cruiseCtrl.preset === 'zeppelin' ? 'Silver Zeppelin Sky Orbit' : 'NH-48 Sports Coupe Cruise'}`
     : (state.planeMode
-    ? `✈ Aerial View · Alt ${Math.round(state.pos.y)}m · ${Math.round(state.planeSpeed * 3.6)} km/h${keys['Space'] ? ' · Hover' : ''}`
+    ? (() => {
+        const nearest = findNearestGisLandmark(state.pos.x, state.pos.z);
+        return formatAerialLocationLabel(
+          state.pos.x, state.pos.z, state.pos.y, state.planeSpeed, state.charYaw,
+          !!keys['Space'], nearest?.name, nearest?.distM,
+        );
+      })()
     : (state.driveMode
       ? `🚗 ${driveCtrl.getKind() === 'auto' ? 'Auto-Rickshaw' : 'SUV'} · ${driveCtrl.kmh} km/h${driveCtrl.isFlipped ? ' · Press R to flip' : ''}`
       : detectZone(state.pos.x, state.pos.z)));
