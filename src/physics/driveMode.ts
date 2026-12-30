@@ -4,6 +4,13 @@ import { loadRapier, type RapierModule } from './rapierLoader';
 import { createIndianVehicle } from '../living/vehicleKit';
 import { buildCitySedanEntry } from '../living/cityTraffic3D';
 import { instantiateVehicleModel, loadVehicleGlb } from '../living/vehicleModels';
+import {
+  type VehicleSkin,
+  cycleVehicleSkinId,
+  getPooledPaintMaterial,
+  getVehicleSkin,
+  getVehicleSkinByHex,
+} from '../living/vehicleSkins';
 import { getKinematicCarY, isKinematicCarActive } from '../living/trafficMath';
 
 export type DriveVehicleKind = 'suv' | 'auto' | 'bus' | 'bike';
@@ -17,12 +24,15 @@ export type DriveVisualKind =
   | 'hero_blender'
   | 'sports_coupe'
   | 'concept_coupe'
-  | 'auto_rickshaw';
+  | 'auto_rickshaw'
+  | 'sport_bike';
 
 export interface DriveVisualDesc {
   visualKind: DriveVisualKind;
   label: string;
   paintHex?: number;
+  /** Optional Vice City skin ID for instant [L] paint/livery cycling */
+  skinId?: string;
   /** Original Blender hero car group cloned so [F] spawns the exact visible mesh */
   cloneSource?: THREE.Object3D;
   /** Heading direction of cloneSource (+1 eastbound +X, -1 westbound -X) */
@@ -121,12 +131,12 @@ export const DRIVE_SPECS: Record<DriveVehicleKind, DriveSpec> = {
     halfExtents: { x: 0.46, y: 0.42, z: 0.96 },
     comOffsetY: -0.46,
     maxSpeedMs: 32.0, // ~115 km/h
-    engineForce: 580,
-    brakeForce: 24,
-    maxSteerLow: 0.52,
+    engineForce: 440,
+    brakeForce: 26,
+    maxSteerLow: 0.50,
     maxSteerHigh: 0.18,
-    sideFriction: 1.95,
-    handbrakeFriction: 0.78,
+    sideFriction: 2.0,
+    handbrakeFriction: 0.80,
     // Low-CoM narrow 4-contact stabilizer keeps the arcade bike planted under full throttle without wheelies
     wheels: [
       { id: 0, conn: { x: -0.46, y: -0.14, z:  0.90 }, radius: 0.30, steer: true,  drive: false, restLen: 0.28, stiffness: 36, travel: 0.16 },
@@ -175,6 +185,10 @@ export function createHeadlessDriveRig(
     .setLinearDamping(0.12)
     .setAngularDamping(1.65)
     .setCanSleep(false);
+  // Keep arcade sportbike upright (allow Y yaw steering only; block pitch backflips & roll tip-overs!)
+  if (kind === 'bike') {
+    rbDesc.enabledRotations(false, true, false);
+  }
 
   const chassis = world.createRigidBody(rbDesc);
   const colDesc = R.ColliderDesc.cuboid(spec.halfExtents.x, spec.halfExtents.y, spec.halfExtents.z)
@@ -274,6 +288,8 @@ export class DriveModeController {
   private aiBodies: Array<{ car: CarGroupEntry; body: any }> = [];
   private visualRoot = new THREE.Group();
   private visualEntry: CarGroupEntry | null = null;
+  private activePaintMeshes: THREE.Mesh[] = [];
+  private activeGlbWheels: Array<{ node: THREE.Object3D; isFront: boolean; radius: number }> = [];
   private steerPivots: Array<{ pivot: THREE.Group; baseY: number; isFront: boolean; restLen: number }> = [];
   private skidMesh: THREE.InstancedMesh | null = null;
   private skidIdx = 0;
@@ -287,8 +303,9 @@ export class DriveModeController {
   private activeKind: DriveVehicleKind = 'suv';
   private activeVisual: DriveVisualDesc = {
     visualKind: 'sports_coupe',
-    label: 'Blue Sports Coupe',
-    paintHex: 0x0284c7,
+    label: 'Miami Coral Sports Coupe',
+    paintHex: 0xfb4f78,
+    skinId: 'miami_coral',
     halfLen: 2.25,
     halfWid: 0.96,
   };
@@ -372,6 +389,48 @@ export class DriveModeController {
     };
   }
 
+  /**
+   * Returns the active Vice City paint/livery skin applied to the player's driven vehicle.
+   */
+  public getActiveSkin(): VehicleSkin {
+    return this.activeVisual.skinId
+      ? getVehicleSkin(this.activeVisual.skinId)
+      : getVehicleSkinByHex(this.activeVisual.paintHex);
+  }
+
+  /**
+   * Cycles to the next Vice City paint/livery skin instantaneously with zero reload.
+   * @returns Newly applied VehicleSkin
+   */
+  public cycleActiveSkin(step = 1): VehicleSkin {
+    const curId = this.getActiveSkin().id;
+    const nextSkin = getVehicleSkin(cycleVehicleSkinId(curId, step));
+    this.activeVisual.skinId = nextSkin.id;
+    this.activeVisual.paintHex = nextSkin.hex;
+    const useMap =
+      nextSkin.livery !== 'solid' &&
+      (this.activeVisual.visualKind === 'sports_coupe' || this.activeVisual.visualKind === 'concept_coupe');
+    const mat = getPooledPaintMaterial(nextSkin, { useLiveryMap: useMap });
+    for (const m of this.activePaintMeshes) {
+      m.material = mat;
+    }
+    const baseNoun = this.activeVisual.visualKind === 'sports_coupe'
+      ? 'Sports Coupe'
+      : this.activeVisual.visualKind === 'concept_coupe'
+        ? 'Concept GT'
+        : this.activeVisual.visualKind === 'sport_bike' || this.activeVisual.visualKind === 'bike'
+          ? 'Sport Bike'
+          : this.activeVisual.visualKind === 'auto' || this.activeVisual.visualKind === 'auto_rickshaw'
+            ? 'Auto-Rickshaw'
+            : this.activeVisual.visualKind === 'bus'
+              ? 'City Bus'
+              : this.activeVisual.visualKind === 'suv'
+                ? 'SUV'
+                : 'Sedan';
+    this.activeVisual.label = `${nextSkin.name} ${baseNoun}`;
+    return nextSkin;
+  }
+
   public async ensureInitialized(
     colliders: ColliderBox[],
     tableColliders: TableCollider[],
@@ -453,11 +512,14 @@ export class DriveModeController {
     this.activeKind = kind;
 
     const resolved: DriveVisualDesc = visual ?? {
-      visualKind: kind === 'auto' ? 'auto_rickshaw' : (kind === 'bus' ? 'bus' : (kind === 'bike' ? 'bike' : 'sports_coupe')),
-      label: kind === 'auto' ? 'Auto-Rickshaw' : (kind === 'bus' ? 'City Bus' : (kind === 'bike' ? 'Bike' : 'Blue Sports Coupe')),
-      paintHex: kind === 'auto' ? 0x0b7a3b : (kind === 'bus' ? 0x0f766e : 0x0284c7),
+      visualKind: kind === 'auto' ? 'auto_rickshaw' : (kind === 'bus' ? 'bus' : (kind === 'bike' ? 'sport_bike' : 'sports_coupe')),
+      label: kind === 'auto' ? 'Auto-Rickshaw' : (kind === 'bus' ? 'City Bus' : (kind === 'bike' ? 'Electric Aqua Sport Bike' : 'Miami Coral Sports Coupe')),
+      paintHex: kind === 'auto' ? 0x0b7a3b : (kind === 'bus' ? 0x0f766e : (kind === 'bike' ? 0x06d6d6 : 0xfb4f78)),
+      skinId: kind === 'auto' ? undefined : (kind === 'bike' ? 'vice_aqua' : 'miami_coral'),
     };
     this.activeVisual = { ...resolved };
+    this.activePaintMeshes = [];
+    this.activeGlbWheels = [];
 
     if (this.rig) {
       try { this.world.removeRigidBody(this.rig.chassis); } catch { /* noop */ }
@@ -511,6 +573,9 @@ export class DriveModeController {
         if (!m.isMesh) return;
         m.castShadow = true;
         m.receiveShadow = true;
+        if (m.name.includes('_Lower') || m.name.includes('_Roof')) {
+          this.activePaintMeshes.push(m);
+        }
         if (m.name.includes('_HL_') && m.material) {
           m.material = (m.material as THREE.Material).clone();
           headMeshes.push(m);
@@ -543,6 +608,13 @@ export class DriveModeController {
       sed.group.position.set(0, -0.52, 0);
       sed.group.rotation.y = -Math.PI / 2;
       this.visualRoot.add(sed.group);
+      sed.group.traverse((raw) => {
+        const m = raw as THREE.Mesh;
+        if (m.isMesh && m.material && !(m.material as THREE.MeshStandardMaterial).emissive?.g) {
+          const c = (m.material as THREE.MeshStandardMaterial).color?.getHex();
+          if (c === (resolved.paintHex ?? 0xe2e8f0)) this.activePaintMeshes.push(m);
+        }
+      });
       this.visualEntry = {
         group: sed.group,
         dir: 1,
@@ -577,19 +649,28 @@ export class DriveModeController {
       const wantGlb =
         resolved.visualKind === 'sports_coupe' ||
         resolved.visualKind === 'concept_coupe' ||
-        resolved.visualKind === 'auto_rickshaw'
-          ? resolved.visualKind
+        resolved.visualKind === 'auto_rickshaw' ||
+        resolved.visualKind === 'sport_bike' ||
+        resolved.visualKind === 'bike'
+          ? (resolved.visualKind === 'bike' ? 'sport_bike' : resolved.visualKind)
           : null;
       if (wantGlb) {
         const targetRoot = this.visualRoot;
         const fallbackGroup = entry.group;
         const requestedPaint = wantGlb === 'auto_rickshaw' ? undefined : resolved.paintHex;
+        const requestedSkin = resolved.skinId
+          ? getVehicleSkin(resolved.skinId)
+          : (requestedPaint !== undefined ? getVehicleSkinByHex(requestedPaint) : undefined);
         void loadVehicleGlb(wantGlb).then((tpl) => {
-          if (!tpl || this.visualRoot !== targetRoot || this.activeVisual.visualKind !== wantGlb) return;
-          const prep = instantiateVehicleModel(wantGlb, tpl, requestedPaint);
+          if (!tpl || this.visualRoot !== targetRoot) return;
+          const curVk = this.activeVisual.visualKind === 'bike' ? 'sport_bike' : this.activeVisual.visualKind;
+          if (curVk !== wantGlb) return;
+          const prep = instantiateVehicleModel(wantGlb, tpl, requestedPaint, requestedSkin);
           prep.root.position.set(0, -0.52, 0);
           fallbackGroup.visible = false;
           targetRoot.add(prep.root);
+          this.activePaintMeshes = prep.paintMeshes;
+          this.activeGlbWheels = prep.wheelNodes;
           // Attach custom GLB headlight/taillight meshes for brake bloom
           this.visualEntry = {
             ...entry,
@@ -758,8 +839,14 @@ export class DriveModeController {
     }
 
     // Spin visual wheels upright & drive brake/reverse taillight states
+    const dDist = this.speedMs * clampedDt;
+    if (this.activeGlbWheels.length > 0) {
+      for (const gw of this.activeGlbWheels) {
+        // GLB vehicle noses point +Z -> wheel axle is local X
+        gw.node.rotateX(dDist / Math.max(0.22, gw.radius));
+      }
+    }
     if (this.visualEntry) {
-      const dDist = this.speedMs * clampedDt;
       for (const wm of this.visualEntry.wheelMeshes) {
         wm.mesh.rotateY(-dDist / wm.radius);
       }
