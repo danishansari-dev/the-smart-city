@@ -156,12 +156,13 @@ export function initGurugramLandmarks(scene: THREE.Scene): void {
       const bMat = bTex ? new THREE.MeshBasicMaterial({ map: bTex, toneMapped: false }) : null;
       const placements: Array<[number, number, number]> = [
         [-84, 15.0, 0],
-        [-84, 48.0, Math.PI],
+        [-96, 62.0, Math.PI],
       ];
       for (const [px, pz, pyaw] of placements) {
         const grp = groundAt(gltf.scene, px, pz, pyaw, 1.0);
         if (bMat) {
-          // Align banner panel flush to the sloped GW_BannerFace (+X leaning by slope=0.24 rad in Blender -> -0.24 around glTF +Z)
+          // Mount flush banner panel on the sloped GW_BannerFace (+X side of wedge)
+          // AND twin side banners on +Z / -Z faces so NH-48 drivers & aerial views read it clearly
           const clone = grp.children[0];
           const bFace = clone?.getObjectByName('GW_BannerFace');
           const panel = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 26.0), bMat);
@@ -171,11 +172,12 @@ export function initGurugramLandmarks(scene: THREE.Scene): void {
             clone.updateMatrixWorld(true);
             const fBox = new THREE.Box3().setFromObject(bFace);
             const fCenter = fBox.getCenter(new THREE.Vector3());
-            // Shift slightly along outward face normal (+cos(slope), +sin(slope), 0) to prevent z-fighting
-            const nx = Math.cos(0.24) * 0.26;
-            const ny = Math.sin(0.24) * 0.26;
             grp.worldToLocal(fCenter);
-            panel.position.set(fCenter.x + nx, fCenter.y + ny, fCenter.z);
+            panel.position.set(
+              fCenter.x + Math.cos(0.24) * 0.28,
+              fCenter.y + Math.sin(0.24) * 0.28,
+              fCenter.z,
+            );
           } else {
             panel.position.set(5.45, 17.8, 0);
           }
