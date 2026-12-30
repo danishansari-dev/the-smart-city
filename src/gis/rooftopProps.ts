@@ -11,10 +11,10 @@ export interface RooftopPropPlacement {
   yaw: number;
 }
 
-const MAX_TANKS = 450;
-const MAX_HVAC = 450;
-const MAX_SOLAR = 400;
-const PROP_RADIUS_M = 380;
+const MAX_TANKS = 650;
+const MAX_HVAC = 650;
+const MAX_SOLAR = 600;
+const PROP_RADIUS_M = 680;
 const REPACK_MOVE_M = 25;
 
 /**
