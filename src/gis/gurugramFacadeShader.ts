@@ -216,7 +216,24 @@ if (abs(vGisWorldNormal.y) < 0.55 && int(floor(vGisStyle + 0.5)) >= 0) {
   vec3 resCol = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.88, 0.68), gHash(vec3(cell, eFid + 17.0)));
   vec3 glowCol = (eStyle == 0 || eStyle == 1 || eStyle == 4) ? officeCol : resCol;
 
-  totalEmissiveRadiance = glowCol * lit * uDuskFactor * (eStyle == 1 ? 1.15 : 0.92);
+  vec3 finalEmit = glowCol * lit * (eStyle == 1 ? 1.15 : 0.92);
+
+  // Golf Course Rd / Cyber Square signature night lighting (strictly zero during day via uDuskFactor!)
+  if (eStyle == 2 && vGisWorldUv.y > 6.2) {
+    // Warm golden LED balcony slab ribbons on ~40% of taller residential towers
+    float hasRibbon = step(0.60, gHash(vec3(eFid, 4.0, 9.0)));
+    float slabY = fract((vGisWorldUv.y - 2.8) / 3.1);
+    float ribbonBand = smoothstep(0.16, 0.09, slabY) * step(0.01, slabY);
+    finalEmit += vec3(1.0, 0.76, 0.34) * ribbonBand * hasRibbon * 0.58;
+  } else if (eStyle == 0 && vGisWorldUv.y > 8.0) {
+    // Subtle cool-white/cyan vertical fin accents on ~35% of glass corporate towers
+    float hasCrown = step(0.65, gHash(vec3(eFid, 11.0, 3.0)));
+    float finU = fract(vGisWorldUv.x / 13.6);
+    float finStrip = smoothstep(0.035, 0.01, finU) + smoothstep(0.965, 0.99, finU);
+    finalEmit += mix(vec3(0.68, 0.92, 1.0), vec3(0.98, 0.86, 0.58), gHash(vec3(eFid, 2.0, 7.0))) * clamp(finStrip, 0.0, 1.0) * hasCrown * 0.42;
+  }
+
+  totalEmissiveRadiance = finalEmit * uDuskFactor;
 } else {
   totalEmissiveRadiance *= uDuskFactor;
 }`,
