@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeDoorExitPosition, shouldCityCarBrake } from '../src/living/trafficMath';
+import {
+  computeDoorExitPosition,
+  getKinematicCarY,
+  isKinematicCarActive,
+  resolveEnterableRadius,
+  shouldCityCarBrake,
+} from '../src/living/trafficMath';
 
 describe('PR #20 · Full-City Braking & GTA [F] Enter/Exit Vehicle', () => {
   it('stops cars when player stands ahead in lane and ignores adjacent lanes or cars past player', () => {
@@ -32,5 +38,15 @@ describe('PR #20 · Full-City Braking & GTA [F] Enter/Exit Vehicle', () => {
     const [ex, ez] = computeDoorExitPosition(10, 20, 0, 2.2);
     expect(ex).toBeCloseTo(12.2, 3);
     expect(ez).toBeCloseTo(20, 3);
+  });
+
+  it('parks hidden/hijacked AI car colliders out of bounds and widens [F] curb radius (PR #21)', () => {
+    expect(isKinematicCarActive(true)).toBe(true);
+    expect(isKinematicCarActive(false)).toBe(false);
+    expect(getKinematicCarY(true)).toBeCloseTo(0.72, 3);
+    expect(getKinematicCarY(false)).toBeLessThan(-100);
+    // NH-48 curb (z=15.2) to nearest lane (z=22.5) is 7.3 m -> must be reachable
+    expect(resolveEnterableRadius(true)).toBeGreaterThanOrEqual(8.5);
+    expect(resolveEnterableRadius(false)).toBeGreaterThan(resolveEnterableRadius(true));
   });
 });

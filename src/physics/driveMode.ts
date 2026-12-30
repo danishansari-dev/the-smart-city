@@ -3,6 +3,7 @@ import type { CarGroupEntry, ColliderBox, TableCollider } from '../state/types';
 import { loadRapier, type RapierModule } from './rapierLoader';
 import { createIndianVehicle } from '../living/vehicleKit';
 import { instantiateVehicleModel, loadVehicleGlb } from '../living/vehicleModels';
+import { getKinematicCarY, isKinematicCarActive } from '../living/trafficMath';
 
 export type DriveVehicleKind = 'suv' | 'auto';
 
@@ -322,9 +323,12 @@ export class DriveModeController {
 
       // Register NH-48 AI vehicles as kinematic position-based bodies for real bump physics
       this.aiBodies = carGroups.map((car) => {
-        const bx = car.homeX + car.group.position.x;
+        // Park hidden/hijacked cars out-of-bounds so they never trap the player's spawned chassis
+        const active = isKinematicCarActive(car.group.visible);
+        const bx = active ? car.homeX + car.group.position.x : 0;
+        const bz = active ? car.laneZ : 0;
         const rb = this.world.createRigidBody(
-          R.RigidBodyDesc.kinematicPositionBased().setTranslation(bx, 0.72, car.laneZ),
+          R.RigidBodyDesc.kinematicPositionBased().setTranslation(bx, getKinematicCarY(active), bz),
         );
         this.world.createCollider(
           R.ColliderDesc.cuboid(Math.max(0.4, car.halfLen), 0.68, Math.max(0.3, car.halfWid)),
@@ -412,11 +416,44 @@ export class DriveModeController {
 
     this.accumulator = 0;
     this.smoothSteer = 0;
+    this.speedMs = 0;
+    this.kmh = 0;
+    this.isDrifting = false;
+    this.isBraking = false;
+    this.impactDv = 0;
     this.isFlipped = false;
+
+    // Immediately sync visual & cached world pose on spawn so frame 1 never reads stale car coordinates
+    const halfYaw = yaw * 0.5;
+    this.visualRoot.position.set(x, y, z);
+    this.visualRoot.quaternion.set(0, Math.sin(halfYaw), 0, Math.cos(halfYaw));
+    this.position.set(x, y, z);
+    this.headingYaw = yaw;
   }
 
   public setVisible(v: boolean): void {
     this.visualRoot.visible = v;
+  }
+
+  /**
+   * Reports whether the player's driven/parked vehicle mesh is currently visible in the scene.
+   * @returns True if the vehicle is visible and can be re-entered on foot
+   */
+  public isVisible(): boolean {
+    return this.visualRoot.visible;
+  }
+
+  /**
+   * Halts linear and angular momentum cleanly when the player steps out so the parked car stays put.
+   */
+  public stopVehicle(): void {
+    if (!this.rig) return;
+    this.rig.chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.rig.chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.speedMs = 0;
+    this.kmh = 0;
+    this.isDrifting = false;
+    this.isBraking = false;
   }
 
   public resetOnNh48(): void {
@@ -444,10 +481,14 @@ export class DriveModeController {
     this.smoothSteer += (steerInput - this.smoothSteer) * (1 - Math.exp(-9.5 * clampedDt));
     this.accumulator += clampedDt;
 
-    // Sync AI NH-48 kinematic bodies before stepping
+    // Sync AI NH-48 kinematic bodies before stepping; park hijacked (hidden) cars safely below ground
     for (const ab of this.aiBodies) {
+      if (!isKinematicCarActive(ab.car.group.visible)) {
+        ab.body.setNextKinematicTranslation({ x: 0, y: getKinematicCarY(false), z: 0 });
+        continue;
+      }
       const wx = ab.car.homeX + ab.car.group.position.x;
-      ab.body.setNextKinematicTranslation({ x: wx, y: 0.72, z: ab.car.laneZ });
+      ab.body.setNextKinematicTranslation({ x: wx, y: getKinematicCarY(true), z: ab.car.laneZ });
     }
 
     const FIXED_DT = 1 / 60;

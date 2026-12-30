@@ -9,7 +9,14 @@ import { plane } from '../player/planeController';
 import { resolveCollisions } from '../player/walkController';
 import { GTA_MOVE } from '../player/cameraController';
 import { playCarHorn, updateDriveAudio } from '../audio/soundEngine';
-import { type EnterableVehicle, computeDoorExitPosition, findNearestEnterableVehicle } from '../living/traffic';
+import {
+  type EnterableVehicle,
+  type ParkedVehicleCandidate,
+  computeDoorExitPosition,
+  findNearestEnterableVehicle,
+  getEnterableWorldPose,
+  resolveEnterableRadius,
+} from '../living/traffic';
 import { initNcrFullMap } from './ncrMap';
 import { DriveModeController } from '../physics/driveMode';
 
@@ -108,16 +115,71 @@ if (window.ResizeObserver && hudBottomEl) {
 
 export const enterHintEl = document.getElementById('enter-hint');
 let activeHijackedVehicle: EnterableVehicle | null = null;
+let enteringVehicleInFlight = false;
+let enterFeedbackText = '';
+let enterFeedbackUntil = 0;
 export let nearestEnterable: EnterableVehicle | null = null;
+
+/**
+ * Displays a transient non-blocking message inside the #enter-hint pill so pressing [F]
+ * out of range or in an incompatible mode never fails silently.
+ */
+function flashEnterFeedback(msg: string, durationMs = 2200) {
+  enterFeedbackText = msg;
+  enterFeedbackUntil = performance.now() + durationMs;
+  if (enterHintEl) {
+    enterHintEl.textContent = msg;
+    enterHintEl.style.display = 'block';
+  }
+}
+
+/**
+ * Restores any previously hijacked hero or city AI vehicle back into active simulation.
+ */
+function restoreHijackedVehicle() {
+  if (activeHijackedVehicle?.source === 'hero' && activeHijackedVehicle.heroRef) {
+    activeHijackedVehicle.heroRef.group.visible = true;
+  }
+  if (activeHijackedVehicle?.source === 'city' && activeHijackedVehicle.cityRef) {
+    activeHijackedVehicle.cityRef.hijacked = false;
+  }
+  activeHijackedVehicle = null;
+}
+
+/**
+ * Builds a candidate entry for the player's own parked Drive Mode vehicle so [F] can re-enter it.
+ */
+function getParkedPlayerCandidate(): ParkedVehicleCandidate | null {
+  if (!driveCtrl.isReady() || !driveCtrl.isVisible()) return null;
+  const isAuto = driveCtrl.getKind() === 'auto';
+  return {
+    worldX: driveCtrl.position.x,
+    worldZ: driveCtrl.position.z,
+    yaw: driveCtrl.headingYaw,
+    driveKind: driveCtrl.getKind(),
+    label: isAuto ? 'Your Auto-Rickshaw' : 'Your Car',
+  };
+}
 
 export function updateEnterHint() {
   if (!enterHintEl) return;
+  if (performance.now() < enterFeedbackUntil) {
+    nearestEnterable = null;
+    enterHintEl.textContent = enterFeedbackText;
+    enterHintEl.style.display = 'block';
+    return;
+  }
   if (state.planeMode || state.driveMode || cruiseCtrl.active) {
     nearestEnterable = null;
     enterHintEl.style.display = 'none';
     return;
   }
-  nearestEnterable = findNearestEnterableVehicle(state.pos.x, state.pos.z, 5.8);
+  nearestEnterable = findNearestEnterableVehicle(
+    state.pos.x,
+    state.pos.z,
+    resolveEnterableRadius(true),
+    getParkedPlayerCandidate(),
+  );
   if (nearestEnterable) {
     enterHintEl.textContent = `Press F to drive · ${nearestEnterable.label}`;
     enterHintEl.style.display = 'block';
@@ -127,9 +189,13 @@ export function updateEnterHint() {
 }
 
 export async function enterVehicleWithF() {
+  if (enteringVehicleInFlight) return;
+  ncrMap.toggle(false);
+
   if (state.driveMode) {
-    // Step cleanly out the left driver door & leave the car parked!
+    // Step cleanly out the left driver door, halt momentum, & leave the car parked so [F] can re-enter!
     const [ex, ez] = computeDoorExitPosition(driveCtrl.position.x, driveCtrl.position.z, driveCtrl.headingYaw, 2.2);
+    driveCtrl.stopVehicle();
     state.driveMode = false;
     updateDriveAudio(false, 0, false, 0, false);
     state.pos.set(ex, getGroundHeight(ex, ez), ez);
@@ -146,10 +212,22 @@ export async function enterVehicleWithF() {
     renderControlsBar();
     return;
   }
-  if (state.planeMode || cruiseCtrl.active) return;
-  const target = findNearestEnterableVehicle(state.pos.x, state.pos.z, 6.2);
-  if (!target) return;
+  if (state.planeMode || cruiseCtrl.active) {
+    flashEnterFeedback(state.planeMode ? 'Press P to land first, then F near a car' : 'Press B to exit Vibe Ride first');
+    return;
+  }
+  const target = findNearestEnterableVehicle(
+    state.pos.x,
+    state.pos.z,
+    resolveEnterableRadius(false),
+    getParkedPlayerCandidate(),
+  );
+  if (!target) {
+    flashEnterFeedback('Walk closer to a car (or press V to drive)');
+    return;
+  }
 
+  enteringVehicleInFlight = true;
   btnDrive.textContent = '⏳ Entering…';
   btnDrive.setAttribute('disabled', 'true');
   try {
@@ -158,27 +236,34 @@ export async function enterVehicleWithF() {
     console.error('[Physics] Failed to lazy-load Rapier3D:', err);
     btnDrive.textContent = '🚗 Drive';
     btnDrive.removeAttribute('disabled');
+    enteringVehicleInFlight = false;
+    flashEnterFeedback('Drive physics failed to load — try again');
     return;
   }
   btnDrive.removeAttribute('disabled');
 
-  // Restore previous AI car if hopping into a different vehicle
-  if (activeHijackedVehicle?.source === 'hero' && activeHijackedVehicle.heroRef) {
-    activeHijackedVehicle.heroRef.group.visible = true;
+  const isReenteringParked = target.source === 'parked';
+  if (!isReenteringParked) {
+    // Restore previous AI car only when switching into a different vehicle
+    restoreHijackedVehicle();
+    activeHijackedVehicle = target;
+    if (target.source === 'hero' && target.heroRef) target.heroRef.group.visible = false;
+    if (target.source === 'city' && target.cityRef) target.cityRef.hijacked = true;
   }
-  if (activeHijackedVehicle?.source === 'city' && activeHijackedVehicle.cityRef) {
-    activeHijackedVehicle.cityRef.hijacked = false;
-  }
-  activeHijackedVehicle = target;
-  if (target.source === 'hero' && target.heroRef) target.heroRef.group.visible = false;
-  if (target.source === 'city' && target.cityRef) target.cityRef.hijacked = true;
 
+  // Re-sample live world pose after awaiting Rapier WASM load so moving cars never misplace spawn
+  const pose = getEnterableWorldPose(target);
   state.driveMode = true;
+  state.driveYawOffset = 0;
+  state.drivePitchOffset = 0;
   player.root.visible = false;
   plane.root.visible = false;
   driveCtrl.setVisible(true);
-  driveCtrl.spawnVehicle(target.driveKind, target.worldX, 1.15, target.worldZ, target.yaw, target.customGlb);
+  if (!isReenteringParked) {
+    driveCtrl.spawnVehicle(target.driveKind, pose.x, 1.2, pose.z, pose.yaw, target.customGlb);
+  }
   runtime.snapCamNextFrame = true;
+  enterFeedbackUntil = 0;
   if (enterHintEl) enterHintEl.style.display = 'none';
   btnDrive.textContent = '🚶 Exit [F]';
   btnDrive.classList.add('primary');
@@ -186,8 +271,13 @@ export async function enterVehicleWithF() {
   btnDriveHud.textContent = `0 km/h · ${target.label}`;
   zoneDot.style.background = '#22c55e';
   zoneDot.style.boxShadow = '0 0 10px #22c55e';
+  enteringVehicleInFlight = false;
   renderControlsBar();
 }
+enterHintEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  void enterVehicleWithF();
+});
 
 export function renderControlsBar() {
   if (cruiseCtrl.active) {
@@ -214,6 +304,7 @@ export async function toggleDriveMode() {
   if (state.driveMode) {
     state.driveMode = false;
     driveCtrl.setVisible(false);
+    restoreHijackedVehicle();
     updateDriveAudio(false, 0, false, 0, false);
     player.root.visible = !state.firstPerson;
     state.pos.set(driveCtrl.position.x, 0.25, Math.min(16.9, driveCtrl.position.z));
@@ -233,6 +324,7 @@ export async function toggleDriveMode() {
     return;
   }
   if (state.planeMode) togglePlaneMode();
+  restoreHijackedVehicle();
   btnDrive.textContent = '⏳ Loading Physics…';
   btnDrive.setAttribute('disabled', 'true');
   try {
@@ -272,6 +364,7 @@ export function togglePlaneMode() {
   if (!state.planeMode && state.driveMode) {
     state.driveMode = false;
     driveCtrl.setVisible(false);
+    restoreHijackedVehicle();
     updateDriveAudio(false, 0, false, 0, false);
     btnDrive.textContent = '🚗 Drive';
     btnDrive.classList.remove('primary');
@@ -470,10 +563,10 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     e.preventDefault();
   }
   keys[e.code] = true;
-  if (e.code === 'KeyM') ncrMap.toggle();
-  if (e.code === 'Escape') ncrMap.toggle(false);
-  if (e.code === 'KeyF') void enterVehicleWithF();
-  if (e.code === 'KeyB') void toggleCruiseMode();
+  if (e.code === 'KeyM' && !e.repeat) ncrMap.toggle();
+  if (e.code === 'Escape' && !e.repeat) ncrMap.toggle(false);
+  if (e.code === 'KeyF' && !e.repeat) void enterVehicleWithF();
+  if (e.code === 'KeyB' && !e.repeat) void toggleCruiseMode();
   if (e.code === 'Tab' && cruiseCtrl.active) {
     e.preventDefault();
     if (cruiseCtrl.preset === 'zeppelin') {
@@ -486,10 +579,10 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     }
     syncCruiseHudLabel();
   }
-  if (e.code === 'Escape' && cruiseCtrl.active) void toggleCruiseMode(true);
-  if (e.code === 'KeyV' && !state.planeMode) void toggleDriveMode();
-  if (e.code === 'KeyC' && !state.planeMode) toggleCameraMode();
-  if (e.code === 'KeyP') togglePlaneMode();
+  if (e.code === 'Escape' && !e.repeat && cruiseCtrl.active) void toggleCruiseMode(true);
+  if (e.code === 'KeyV' && !e.repeat && !state.planeMode) void toggleDriveMode();
+  if (e.code === 'KeyC' && !e.repeat && !state.planeMode) toggleCameraMode();
+  if (e.code === 'KeyP' && !e.repeat) togglePlaneMode();
   if (e.code === 'KeyR' && state.driveMode) driveCtrl.resetOnNh48();
   if (e.code === 'KeyH' && state.driveMode) {
     const isAuto = driveCtrl.getKind() === 'auto';
