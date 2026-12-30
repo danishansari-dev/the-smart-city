@@ -50,6 +50,9 @@ export class CruiseModeController {
   private u = 0.08;
   private carPos = new THREE.Vector3(-8, 0, 35.8);
   private carFwd = new THREE.Vector3(1, 0, 0);
+  // Reused scratch vectors to avoid per-frame allocations during cruise/zeppelin orbits
+  private tmpDesiredCam = new THREE.Vector3();
+  private tmpLookAt = new THREE.Vector3();
   private elapsed = 0;
 
   constructor(private scene: THREE.Scene) {
@@ -111,7 +114,8 @@ export class CruiseModeController {
       const cx = zp.x + Math.sin(orbitA) * dist;
       const cz = zp.z + Math.cos(orbitA) * dist;
       const cy = zp.y - 12 + Math.sin(this.elapsed * 0.35) * 6;
-      camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-3.5 * dt));
+      this.tmpDesiredCam.set(cx, cy, cz);
+      camera.position.lerp(this.tmpDesiredCam, 1 - Math.exp(-3.5 * dt));
       camera.lookAt(zp.x, zp.y - 16, zp.z);
       return null;
     }
@@ -129,8 +133,8 @@ export class CruiseModeController {
 
     const rightX = this.carFwd.z;
     const rightZ = -this.carFwd.x;
-    const desiredCam = new THREE.Vector3();
-    const lookAt = new THREE.Vector3();
+    const desiredCam = this.tmpDesiredCam;
+    const lookAt = this.tmpLookAt;
 
     if (this.angle === 0) {
       // Low wheel-arch rolling shot (asphalt reflections + streetlights gliding past clearcoat fender!)
