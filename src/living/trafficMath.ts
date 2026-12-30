@@ -127,3 +127,23 @@ export function describePaintColor(hex?: number): string {
   if (h < 300) return 'Purple';
   return 'Pink';
 }
+
+/**
+ * Returns true when the player is walking inside the walled DLF CyberHub courtyard
+ * while a candidate vehicle is outside on NH-48 — preventing accidental [F] prompts through walls.
+ * @param playerX - Player world X coordinate
+ * @param playerZ - Player world Z coordinate
+ * @param carX - Candidate vehicle world X coordinate
+ * @param carZ - Candidate vehicle world Z coordinate
+ * @returns True if the vehicle is separated from the player by the CyberHub courtyard wall
+ */
+export function isBlockedByCyberHubWall(
+  playerX: number,
+  playerZ: number,
+  carX: number,
+  carZ: number,
+): boolean {
+  const playerInPlaza = playerX >= -26 && playerX <= 46 && playerZ >= -34 && playerZ <= 15.6;
+  const carOnHighway = carZ >= 18.0 || carX < -30 || carX > 52;
+  return playerInPlaza && carOnHighway;
+}
