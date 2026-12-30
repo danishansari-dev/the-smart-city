@@ -82,7 +82,7 @@ export interface CarGroupEntry {
   localFwd?: boolean;
   hornProfile?: 'auto' | 'bus' | 'bike' | 'car';
   /** Exact visual archetype so [F] entry spawns the same car the player approached */
-  vehicleKind?: 'auto' | 'bus' | 'bike' | 'suv' | 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'sport_bike' | 'hero_blender';
+  vehicleKind?: 'auto' | 'bus' | 'bike' | 'suv' | 'sedan' | 'sports_coupe' | 'concept_coupe' | 'auto_rickshaw' | 'sport_bike' | 'hero_blender';
   /** Exact body paint hex captured when the vehicle is spawned */
   paintHex?: number;
   /** Optional Vice City skin ID */
