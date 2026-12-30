@@ -19,7 +19,7 @@ import struct
 import sys
 from pathlib import Path
 
-REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0", "_FEATURE_ID_0"}
+REQUIRED_ATTRS = {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0", "_FEATURE_ID_0", "_STYLE_ID"}
 MAX_BYTES = 1000 * 1024  # Accommodates dense urban fabric (buildings + roads + parks + flyovers + metro)
 
 

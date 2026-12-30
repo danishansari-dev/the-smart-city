@@ -183,8 +183,10 @@ def add_wall_strip(
     vcol: tuple[float, float, float, float],
     fid_layer=None,
     fid: float = -1.0,
+    style_layer=None,
+    style_val: float = -1.0,
 ) -> None:
-    """Extrude outward-facing wall quads with world-meter UVs (u=cum_len, v=z) and _FEATURE_ID_0."""
+    """Extrude outward-facing wall quads with world-meter UVs, _FEATURE_ID_0, and _STYLE_ID."""
     n = len(ring_xy)
     if n < 3:
         return
@@ -195,6 +197,11 @@ def add_wall_strip(
             v[fid_layer] = fid
         for v in tops:
             v[fid_layer] = fid
+    if style_layer is not None:
+        for v in bots:
+            v[style_layer] = style_val
+        for v in tops:
+            v[style_layer] = style_val
     u = 0.0
     for i in range(n):
         j = (i + 1) % n
@@ -225,8 +232,10 @@ def add_roof_cap(
     vcol: tuple[float, float, float, float],
     fid_layer=None,
     fid: float = -1.0,
+    style_layer=None,
+    style_val: float = -1.0,
 ) -> None:
-    """Tessellate concave / holed roof cap with guaranteed +Z upward normals and _FEATURE_ID_0."""
+    """Tessellate concave / holed roof cap with guaranteed +Z upward normals, _FEATURE_ID_0, and _STYLE_ID."""
     if len(ext_xy) < 3:
         return
     loops_2d = [[Vector((x, y, 0.0)) for x, y in ext_xy]]
@@ -243,6 +252,9 @@ def add_roof_cap(
     if fid_layer is not None:
         for v in verts:
             v[fid_layer] = fid
+    if style_layer is not None:
+        for v in verts:
+            v[style_layer] = style_val
     for i0, i1, i2 in tris:
         if i0 == i1 or i1 == i2 or i2 == i0:
             continue
@@ -347,6 +359,8 @@ def add_penthouse(
     bid: str = "",
     fid_layer=None,
     fid: float = -1.0,
+    style_layer=None,
+    style_val: float = -1.0,
 ) -> tuple[float, float, float]:
     """Add compact hash-offset 2.8m mechanical penthouse box and return beacon anchor (cx, cy, z_top)."""
     xs = [p[0] for p in ext_xy]
@@ -362,8 +376,8 @@ def add_penthouse(
     d = max(3.0, min(14.0, span_y * 0.25))
     hw, hd = w / 2.0, d / 2.0
     ring = [(cx - hw, cy - hd), (cx + hw, cy - hd), (cx + hw, cy + hd), (cx - hw, cy + hd)]
-    add_wall_strip(bm, uv_layer, col_layer, ring, z_base, z_base + 2.8, vcol, fid_layer, fid)
-    add_roof_cap(bm, uv_layer, col_layer, ring, [], z_base + 2.8, vcol, fid_layer, fid)
+    add_wall_strip(bm, uv_layer, col_layer, ring, z_base, z_base + 2.8, vcol, fid_layer, fid, style_layer, style_val)
+    add_roof_cap(bm, uv_layer, col_layer, ring, [], z_base + 2.8, vcol, fid_layer, fid, style_layer, style_val)
     return cx, cy, z_base + 2.8
 
 
@@ -391,13 +405,14 @@ def build_lod(tile_data: dict, lod: int, out_path: Path, meta_dir: Path | None =
 
     mat_specs = LOD1_MATS if lod == 1 else LOD2_MATS
     mats = {k: make_pbr_mat(f"mat_{k}", *spec, use_vcol=True) for k, spec in mat_specs.items()}
-    buckets: dict[str, tuple[bmesh.types.BMesh, object, object, object]] = {}
+    buckets: dict[str, tuple[bmesh.types.BMesh, object, object, object, object]] = {}
     for k in mat_specs:
         bm = bmesh.new()
         uv = bm.loops.layers.uv.new("UVMap")
         col = bm.loops.layers.color.new("Color")
         fid_layer = bm.verts.layers.float.new("_FEATURE_ID_0")
-        buckets[k] = (bm, uv, col, fid_layer)
+        style_layer = bm.verts.layers.float.new("_STYLE_ID")
+        buckets[k] = (bm, uv, col, fid_layer, style_layer)
 
     meta_rows: list[dict] = []
     penthouses = 0
@@ -444,30 +459,31 @@ def build_lod(tile_data: dict, lod: int, out_path: Path, meta_dir: Path | None =
                 wall_col = class_vcol(b["id"], mcls)
                 roof_col = building_vcol(b["id"] + ":roof", (0.95, 0.96, 0.98))
 
-            bm_w, uv_w, col_w, fid_w = buckets[wall_key]
-            add_wall_strip(bm_w, uv_w, col_w, ext, -0.5, h_top, wall_col, fid_w, fid)
+            bm_w, uv_w, col_w, fid_w, sty_w = buckets[wall_key]
+            style_f = float(style_id)
+            add_wall_strip(bm_w, uv_w, col_w, ext, -0.5, h_top, wall_col, fid_w, fid, sty_w, style_f)
             for h in holes:
-                add_wall_strip(bm_w, uv_w, col_w, h, -0.5, h_top, wall_col, fid_w, fid)
+                add_wall_strip(bm_w, uv_w, col_w, h, -0.5, h_top, wall_col, fid_w, fid, sty_w, style_f)
 
-            bm_r, uv_r, col_r, fid_r = buckets[roof_key]
-            add_roof_cap(bm_r, uv_r, col_r, ext, holes, h_top, roof_col, fid_r, fid)
+            bm_r, uv_r, col_r, fid_r, sty_r = buckets[roof_key]
+            add_roof_cap(bm_r, uv_r, col_r, ext, holes, h_top, roof_col, fid_r, fid, sty_r, style_f)
 
             crown_ring = ext
             # Stepped upper crown tier on tall glass office skyscrapers (>= 36m & >= 500 m²)
             if lod == 1 and mcls == "glass_office" and h_top >= 36.0 and b["area_m2"] >= 500.0:
                 inset_ext = [(cx_b + (x - cx_b) * 0.72, cy_b + (y - cy_b) * 0.72) for x, y in ext]
-                add_wall_strip(bm_w, uv_w, col_w, inset_ext, h_top, h_top + 3.2, wall_col, fid_w, fid)
-                add_roof_cap(bm_r, uv_r, col_r, inset_ext, [], h_top + 3.2, roof_col, fid_r, fid)
+                add_wall_strip(bm_w, uv_w, col_w, inset_ext, h_top, h_top + 3.2, wall_col, fid_w, fid, sty_w, style_f)
+                add_roof_cap(bm_r, uv_r, col_r, inset_ext, [], h_top + 3.2, roof_col, fid_r, fid, sty_r, style_f)
                 top_z = h_top + 3.2
                 crown_ring = inset_ext
 
             if lod == 1 and (mcls == "glass_office" or (h_top >= 24.0 and b["area_m2"] >= 400.0)):
-                _, _, top_z = add_penthouse(bm_r, uv_r, col_r, crown_ring, top_z, roof_col, b["id"], fid_r, fid)
+                _, _, top_z = add_penthouse(bm_r, uv_r, col_r, crown_ring, top_z, roof_col, b["id"], fid_r, fid, sty_r, style_f)
                 penthouses += 1
 
             # Glowing rooftop LED crown band (~45% of glass_office towers >= 26m)
             if lod == 1 and "rooftop_accent" in buckets:
-                bm_a, uv_a, col_a, fid_a = buckets["rooftop_accent"]
+                bm_a, uv_a, col_a, fid_a, sty_a = buckets["rooftop_accent"]
                 hd = hashlib.md5((b["id"] + ":led").encode("utf-8")).digest()
                 if mcls == "glass_office" and h_top >= 26.0 and hd[0] < 115:
                     lc = CROWN_LED_PALETTE[hd[1] % len(CROWN_LED_PALETTE)]
@@ -475,6 +491,7 @@ def build_lod(tile_data: dict, lod: int, out_path: Path, meta_dir: Path | None =
                     # Mark crown accent vertices as -1 so clicking an LED band never collides with fid 0
                     for v in bm_a.verts:
                         v[fid_a] = -1.0
+                        v[sty_a] = -1.0
 
         # Store compact tile-local metadata (glTF Y-up: x_gltf=x_utm, y_gltf=z_utm, z_gltf=-y_utm)
         rec: dict = {
@@ -499,38 +516,38 @@ def build_lod(tile_data: dict, lod: int, out_path: Path, meta_dir: Path | None =
     def add_flat_layer(key: str, polys: list[dict], z_level: float, col_fn) -> None:
         if key not in buckets:
             return
-        bm_i, uv_i, col_i, fid_i = buckets[key]
+        bm_i, uv_i, col_i, fid_i, sty_i = buckets[key]
         for idx, p in enumerate(polys):
             ext = strip_closing(p["exterior_xy"])
             if len(ext) < 3:
                 continue
             holes = [strip_closing(h) for h in p.get("holes_xy", [])]
             holes = [h for h in holes if len(h) >= 3]
-            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_level, col_fn(idx), fid_i, -1.0)
+            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_level, col_fn(idx), fid_i, -1.0, sty_i, -1.0)
 
     def add_slab_layer(key: str, polys: list[dict], z_bot: float, z_top: float, wall_col, top_col) -> None:
         if key not in buckets:
             return
-        bm_i, uv_i, col_i, fid_i = buckets[key]
+        bm_i, uv_i, col_i, fid_i, sty_i = buckets[key]
         for p in polys:
             ext = strip_closing(p["exterior_xy"])
             if len(ext) < 3:
                 continue
             holes = [strip_closing(h) for h in p.get("holes_xy", [])]
             holes = [h for h in holes if len(h) >= 3]
-            add_wall_strip(bm_i, uv_i, col_i, ext, z_bot, z_top, wall_col, fid_i, -1.0)
+            add_wall_strip(bm_i, uv_i, col_i, ext, z_bot, z_top, wall_col, fid_i, -1.0, sty_i, -1.0)
             for h in holes:
-                add_wall_strip(bm_i, uv_i, col_i, h, z_bot, z_top, wall_col, fid_i, -1.0)
-            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_top, top_col, fid_i, -1.0)
+                add_wall_strip(bm_i, uv_i, col_i, h, z_bot, z_top, wall_col, fid_i, -1.0, sty_i, -1.0)
+            add_roof_cap(bm_i, uv_i, col_i, ext, holes, z_top, top_col, fid_i, -1.0, sty_i, -1.0)
 
     def add_piers(key: str, pts: list[list[float]], z_top: float, vcol) -> None:
         if key not in buckets:
             return
-        bm_i, uv_i, col_i, fid_i = buckets[key]
+        bm_i, uv_i, col_i, fid_i, sty_i = buckets[key]
         hp = 0.8  # 1.6m x 1.6m square concrete pier
         for x, y in pts:
             ring = [(x - hp, y - hp), (x + hp, y - hp), (x + hp, y + hp), (x - hp, y + hp)]
-            add_wall_strip(bm_i, uv_i, col_i, ring, -0.5, z_top, vcol, fid_i, -1.0)
+            add_wall_strip(bm_i, uv_i, col_i, ring, -0.5, z_top, vcol, fid_i, -1.0, sty_i, -1.0)
 
     add_flat_layer("park_green", infra.get("parks", []), 0.03, lambda i: park_vcol(f"{tile_id}:pk:{i}"))
     if lod == 1:
@@ -545,7 +562,7 @@ def build_lod(tile_data: dict, lod: int, out_path: Path, meta_dir: Path | None =
 
     created = 0
     total_faces = 0
-    for k, (bm, _, _, _) in buckets.items():
+    for k, (bm, _, _, _, _) in buckets.items():
         total_faces += len(bm.faces)
         obj = finalize_bucket(f"{tile_id}_lod{lod}_{k}", bm, mats[k])
         if obj is not None:

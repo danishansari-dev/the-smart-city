@@ -36,6 +36,7 @@ import {
 } from './player/planeFlightMath';
 import { initGisStreamer, tickGisStreaming } from './gis/tileStreamer';
 import { updateGisSignals } from './gis/gisRoads';
+import { updateRooftopProps } from './gis/rooftopProps';
 import { initYukaCrowd, updateYukaCrowd } from './living/crowdAI';
 import {
   btnDriveHud, cruiseCtrl, detectZone, drawMinimap, driveCtrl, findNearestGisLandmark, getGroundHeight, syncHudBottomOffsets, toggleCameraMode, togglePlaneMode, updateEnterHint,
@@ -893,6 +894,7 @@ function animate() {
   if (ENABLE_GIS && performance.now() - gisState.lastTick > 250) {
     gisState.lastTick = performance.now();
     tickGisStreaming();
+    updateRooftopProps(camera.position);
   }
   if (debugHud && performance.now() - lastDebugUpdate > 250) {
     lastDebugUpdate = performance.now();

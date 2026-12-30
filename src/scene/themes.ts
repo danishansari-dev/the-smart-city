@@ -4,6 +4,7 @@ import {
 } from '../state/appState';
 import { bloom, fillLight, hemiLight, renderer, scene, skyMat, sun } from './renderer';
 import type { TimeModeConfig, TimeModeKey } from '../state/types';
+import { computeDuskFactor } from '../gis/gurugramFacadeShader';
 
 export const TIME_MODES: Record<TimeModeKey, TimeModeConfig> = {
   sunset: {
@@ -417,12 +418,13 @@ export function applyTimeMode(key: TimeModeKey) {
     bundle.mat_road_minor.roughness = m.rain ? 0.38 : 0.90;
     const gisWallEmit = ({ day: 0.0, morning: 0.10, sunset: 0.60, rain: 0.70, night: 1.25, emerald: 1.15, cyberpunk: 1.35 } as Record<string, number>)[key] ?? 0.60;
     const accentGlow = ({ day: 0.15, morning: 0.35, sunset: 1.35, rain: 1.45, night: 1.85, emerald: 1.95, cyberpunk: 2.10 } as Record<string, number>)[key] ?? 1.35;
-    ['mat_glass_office', 'mat_concrete_commercial', 'mat_residential', 'mat_lod2_walls'].forEach((mn) => {
+    ['mat_glass_office', 'mat_concrete_commercial', 'mat_residential', 'mat_utility_low', 'mat_lod2_walls'].forEach((mn) => {
       const mm = bundle[mn];
       if (mm) {
         mm.emissiveIntensity = gisWallEmit * (mm.userData.gisEmitMul ?? 1.0);
         mm.emissive.setHex(key === 'day' || key === 'morning' ? 0xffffff : m.winTint);
         if (mm.userData.uLobbyEmit) mm.userData.uLobbyEmit.value = gisWallEmit;
+        if (mm.userData.uDuskFactor) mm.userData.uDuskFactor.value = computeDuskFactor(key);
       }
     });
     if (bundle.mat_rooftop_accent) {
